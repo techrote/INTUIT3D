@@ -159,3 +159,28 @@ jobs:
             ${{ runner.temp }}/INTUIT3D-Evaluation/EVALUATION-MANIFEST.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Provision test-only stock Firefox WebDriver tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned qualification-only Selenium
+        shell: pwsh
+        run: |
+          python -m pip install selenium==4.27.1
+          if ($LASTEXITCODE -ne 0) { throw 'Selenium install failed' }
+          python -m pip freeze
+      - name: Actual stock Windows Firefox on independently extracted evaluator
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/INTUIT3D-Extracted-Check
+        run: |
+          python tooling/qualify-firefox-authoring.py "${{ runner.temp }}/intuit3d-firefox-evidence"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows Firefox authoring qualification failed' }
+      - name: Preserve Firefox screenshots, downloaded archives and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-windows-firefox-${{ github.sha }}
+          path: ${{ runner.temp }}/intuit3d-firefox-evidence/
+          if-no-files-found: warn
+          retention-days: 14

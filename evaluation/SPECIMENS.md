@@ -76,3 +76,12 @@ In the Workbench, expand **Topology / Body Repair** to view the current fenced
 reference inventory. A wrong-body cut can be repaired only by explicitly choosing
 its single existing authored body writer; the result remains pending native.
 The current plate provider does not supply face/edge successor observations.
+
+## Windows Firefox source-only qualification
+
+The evaluation workflow now launches actual stock Firefox through a test-only
+Selenium dependency on the independently extracted Windows evaluator. It uses
+real pointer clicks, native keyboard interactions, OS filesystem downloads,
+archive reopen, explicit wrong-body repair and undo/redo. It never calls a
+mock or real provider; successful source authoring does not establish Windows
+native geometry, independent STEP, or the owner's hardware acceptance.

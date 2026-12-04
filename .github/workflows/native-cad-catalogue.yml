@@ -38,7 +38,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends git cmake ninja-build g++ python3 patchelf binutils
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test tooling/tests/cad-specimens.test.mjs
+          node --experimental-strip-types --test tooling/tests/cad-specimens.test.mjs
           npm run build --workspace @intuit3d/web
           test -z "$(git status --porcelain --untracked-files=no)"
       - name: Acquire official immutable OCCT source
@@ -159,6 +159,7 @@ jobs:
           set -euo pipefail
           node tooling/qualify-pinned-browser-step.mjs
       - name: Check source-bound original archive and STEP identities, independently author physical witness
+        id: browser_custody
         if: ${{ !cancelled() && steps.browser_capture.outcome == 'success' }}
         shell: bash
         run: |
@@ -384,7 +385,8 @@ jobs:
                   'stepSha256':v['stepSha256']} for k,v in identities.items()}))
           PY
       - name: Execute actual independent AnvilCAD geometry on original browser STEP bytes and earlier wrong-solid negative
-        if: ${{ !cancelled() && steps.browser_capture.outcome == 'success' }}
+        id: browser_independent
+        if: ${{ !cancelled() && steps.browser_custody.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -420,6 +422,7 @@ jobs:
       # Bind the original browser and independent-import evidence to the
       # exact checked-out candidate and fresh installed worker.
       - name: Seal exact checked-out source and original physical evidence
+        if: ${{ !cancelled() && steps.browser_independent.outcome == 'success' }}
         shell: bash
         env:
           PHYSICAL_TESTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -481,7 +484,7 @@ jobs:
           (root/'source-custody.json').write_text(json.dumps(custody,sort_keys=True,indent=2)+'\n')
           print('EXACT_CHECKOUT_PINNED_BROWSER_INDEPENDENT_STEP_CUSTODY_PASS',
                 json.dumps({'checkout':tested,'candidate':custody['candidateHeadCommit'],
-                            'currentStepSha256':original['current']['sha256'],
+                            'currentZipSha256':original['current']['sha256'],
                             'independentCadReportSha256':custody['independentCadReportSha256']}))
           PY
       - name: Publish actual provenance, physical receipts and failed runs

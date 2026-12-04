@@ -277,7 +277,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     // burst of sketch drags coalesces and unsupported profiles stay pending.
     if(autoNative && nativeUrl.trim() && /^[a-f0-9]{64}$/.test(nativeToken.trim()) &&
         previewModelProfile(inspectModelSession(next)) &&
-        modelFeatureTimeline(next).some(row=>row.featureId==='cut'&&row.active)){
+        inspectModelSession(next).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
       const expectedTicket=nativeTicket.current;
       autoNativeTimer.current=setTimeout(()=>{
         autoNativeTimer.current=null;
@@ -296,7 +296,9 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const report=useMemo(()=>inspectModelSession(history),[history]);
   const featureRows=useMemo(()=>modelFeatureTimeline(history),[history]);
   const plateActive=featureRows.some(row=>row.featureId==='plate'&&row.active);
-  const cutActive=featureRows.some(row=>row.featureId==='cut'&&row.active);
+  // Existence is not readiness: a wrongly targeted cut must display uncut
+  // preview stock and cannot enable native operations.
+  const cutActive=report.features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider');
   const plateAuthored=featureRows.some(row=>row.featureId==='plate');
   const cutAuthored=featureRows.some(row=>row.featureId==='cut');
   const generalBodies=useMemo(()=>generalProfileBodies(history),[history]);
@@ -1173,6 +1175,10 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const rebuildNative=async(action:'prepare'|'experimental-step'|'pinned-evidence')=>{
     const id=++nativeTicket.current;
     const current=liveHistory.current;
+    if(!inspectModelSession(current).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
+      invalidateNative();setNativeReport('No STEP published: current authored cut is not ready. Repair the source and explicit body target.');
+      return;
+    }
     setNativeBusy(true);setPinnedEvidenceReady(false);setNativeReport(null);setNativeEvidence(null);
     try{
       const outcome=await nativeSession.current!.evaluate({
