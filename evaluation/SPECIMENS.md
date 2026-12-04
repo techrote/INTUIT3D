@@ -67,3 +67,12 @@ also analytically checks the independent probe's fixed material/void ray
 locations before the physical campaign. The large gland bore is located at
 100 mm in the authored sketch so the edited specimen's fixed material rays
 remain inside material. Browser and Windows-native qualification remain separate.
+
+The fresh native campaign also packages and installs the compiled Linux worker
+using the existing offline archive tooling and independently checks the original
+whole-edge pointer-edited Chromium STEP and earlier wrong-geometry negative.
+Per-specimen receipts include native/custody and independent import timing.
+In the Workbench, expand **Topology / Body Repair** to view the current fenced
+reference inventory. A wrong-body cut can be repaired only by explicitly choosing
+its single existing authored body writer; the result remains pending native.
+The current plate provider does not supply face/edge successor observations.

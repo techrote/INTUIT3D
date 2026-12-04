@@ -72,6 +72,30 @@ jobs:
           digest="$(sha256sum "$worker" | cut -d' ' -f1)"
           printf 'INTUIT3D_OCCT8_WORKER=%s\nINTUIT3D_OCCT8_WORKER_SHA256=%s\n' "$worker" "$digest" >> "$GITHUB_ENV"
           printf '%s  %s\n' "$digest" "$worker" > "$RUNNER_TEMP/cad-evidence/worker.sha256"
+      - name: Package, independently extract and install fresh source-matched Linux native worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/cad-evidence"
+          output="$RUNNER_TEMP/cad-native/offline-occt801"
+          python3 platform/native-toolchain/bundle_offline.py \
+            --qualification "$evidence/occt-qualification" \
+            --prefix "$RUNNER_TEMP/cad-native/prefix" \
+            --kernel-tree "$GITHUB_WORKSPACE" --output "$output" \
+            --replay-evidence "$evidence/offline-replay" | tee "$evidence/offline-bundle-execution.json"
+          test -s "$output.tar.gz"
+          cp "$output.tar.gz" "$evidence/offline-occt801.tar.gz"
+          digest="$(sha256sum "$output.tar.gz" | cut -d' ' -f1)"
+          printf '%s  offline-occt801.tar.gz\n' "$digest" > "$evidence/offline-archive.sha256"
+          python3 platform/native-toolchain/install_offline.py \
+            --archive "$output.tar.gz" --expected-sha256 "$digest" \
+            --kernel-sha "$(git rev-parse HEAD)" \
+            --destination "$RUNNER_TEMP/cad-native/installed-occt801" | tee "$evidence/offline-install.json"
+          worker="$(realpath "$RUNNER_TEMP/cad-native/installed-occt801/bin/intuit3d_occt8_plate")"
+          test -x "$worker"
+          digest="$(sha256sum "$worker" | cut -d' ' -f1)"
+          printf 'INTUIT3D_OCCT8_WORKER=%s\nINTUIT3D_OCCT8_WORKER_SHA256=%s\n' "$worker" "$digest" >> "$GITHUB_ENV"
+          printf '%s  %s\n' "$digest" "$worker" > "$evidence/installed-worker.sha256"
       - name: Compile source-pinned independent non-OCCT AnvilCAD probe
         shell: bash
         run: |
@@ -125,14 +149,341 @@ jobs:
           print('NATIVE_CAD_CATALOGUE_PHYSICAL_PASS 8 specimens / 24 current revision STEP imports')
           PY
       - name: Real Chromium authoring to native downloaded STEP custody
+        id: browser_capture
         if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
         shell: bash
         env:
-          INTUIT3D_BROWSER_DRAWN_FROM_EMPTY: '1'
+          INTUIT3D_BROWSER_EDGE_OFFSET: '1'
           INTUIT3D_PINNED_BROWSER_ARTIFACTS: ${{ runner.temp }}/cad-evidence/browser
         run: |
           set -euo pipefail
           node tooling/qualify-pinned-browser-step.mjs
+      - name: Check source-bound original archive and STEP identities, independently author physical witness
+        if: ${{ !cancelled() && steps.browser_capture.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,math,os,pathlib,sys,zipfile
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'cad-evidence'/'browser'
+          report=json.loads((root/'browser-receipt.json').read_text())
+          is_drawn=report['journey'] in ('drawn-from-empty','drawn-edge-offset')
+          is_edge=report['journey']=='drawn-edge-offset'
+          assert report['status']==('PINNED_OCCT8_BROWSER_DRAWN_FROM_EMPTY_TWO_REVISIONS_CAPTURED' if is_drawn else 'PINNED_OCCT8_BROWSER_TWO_REVISION_ZIPS_CAPTURED'),report
+          assert report['journey'] in ('preauthored-plate','sketch-first-template','drawn-from-empty','drawn-edge-offset'),report
+          if is_drawn:
+              author=report['authoredFeatures']
+              assert author['pointerDrawnClosedProfile'] is True,author
+              assert author['sketchSource']=='four_real_pointer_clicks_from_zero_entities',author
+              assert author['extrusion']=='actual_browser_control',author
+              assert author['cut']=='actual_browser_control',author
+              assert author['earlierFeatureEdit']=='second_solver_admitted_bore',author
+              assert author['retrospectiveDimensionEdit']=='real_3d_thickness_grip_8_to_12mm_ArrowUp_Undo_Redo',author
+              assert author['sourceRevocation'] is True,author
+              if is_edge:
+                  edit=author['wholeEdgeOffset']
+                  assert edit['kind']=='real_semantic_right_edge_pointer_drag',edit
+                  assert edit['offsetMm']==20 and edit['sourceRevocation'] is True,edit
+                  assert edit['gestureUndoRedo']=='real_browser_controls',edit
+                  assert abs(edit['rightAfterMm']-edit['rightBeforeMm']-20)<0.1,edit
+              else:
+                  assert author.get('wholeEdgeOffset') is None,author
+          if report['journey']=='sketch-first-template':
+              author=report['authoredFeatures']
+              assert author['pointerDrawnClosedProfile'] is False,author
+              assert author['sketchSource']=='solved_start_template_not_pointer_drawn',author
+              assert author['extrusion']=='actual_browser_control',author
+              assert author['cut']=='actual_browser_control',author
+          assert report['nativeWorkerSha256']==os.environ['INTUIT3D_OCCT8_WORKER_SHA256']
+          assert (report['revisionEarlier']!=report['revisionCurrent'] if is_drawn else report['revision8']!=report['revision12'])
+          sys.path.insert(0,'conformance/external-cad')
+          from session_step import verify_capture
+          identities={}
+          prefixes=(('earlier','earlier-one-bore'),('current','current-two-bores')) if is_drawn else (('earlier','earlier-8mm'),('current','current-12mm'))
+          for stage,prefix in prefixes:
+              original=root/(prefix+'.zip')
+              assert hashlib.sha256(original.read_bytes()).hexdigest()==report[stage]['sha256']
+              with zipfile.ZipFile(original) as z:
+                  names=z.namelist()
+                  assert names==['current.archive.json','current.receipt.json','current.step'],names
+                  assert sum(v.file_size for v in z.infolist())<50_000_000
+                  for item in z.infolist():
+                      assert item.compress_type==zipfile.ZIP_STORED and item.file_size>0
+                      name=item.filename.replace('current.',stage+'.',1)
+                      (root/name).write_bytes(z.read(item))
+              identities[stage]=verify_capture(root/(stage+'.receipt.json'),
+                                               root/(stage+'.archive.json'),
+                                               root/(stage+'.step'))
+          early,current=identities['earlier'],identities['current']
+          assert early['source']['projectId']==current['source']['projectId']
+          assert early['source']['revision']<current['source']['revision']
+          assert early['producer']['cutFeatureId']==current['producer']['cutFeatureId']
+          assert early['producer']['requestId']!=current['producer']['requestId']
+          assert early['stepSha256']!=current['stepSha256']
+          earlier_label=report['revisionEarlier'] if is_drawn else report['revision8']
+          current_label=report['revisionCurrent'] if is_drawn else report['revision12']
+          assert current['source']['revision']==int(''.join(c for c in current_label if c.isdigit()))
+          assert early['source']['revision']==int(''.join(c for c in earlier_label if c.isdigit()))
+          # Independently authored *physical* plate witness, not derived from
+          # imported STEP: SKETCH 120 x 80 with bores at local x=-25/+25,
+          # radius 6, retrospective 8 -> 12 mm extrusion. Expected mass
+          # moments from analytic rectangular stock minus two cylindrical voids.
+          lines=[
+          'INTUIT3D_3D_WITNESS_V2',
+          'VOLUME 112250 112720',
+          'AREA 24380 24520',
+          'CENTROID -0.15 0.15 -0.15 0.15 5.85 6.15',
+          'COVARIANCE 1211 1216 544 548 11.8 12.2 -0.10 0.10 -0.10 0.10 -0.10 0.10',
+          'RAY center.material 0 20 6 0 0 1 material',
+          'RAY southwest.material -50 -30 6 0 0 1 material',
+          'RAY northeast.material 50 30 6 0 0 1 material',
+          'RAY south.material 0 -20 6 0 0 1 material',
+          'RAY northwest.material -45 20 3 0 0 1 material',
+          'RAY southeast.material 45 -20 9 0 0 1 material',
+          'RAY left.bore -25 0 6 0 0 1 void',
+          'RAY right.bore 25 0 6 0 0 1 void',
+          'RAY left.bore.high -25 0 10 0 0 1 void',
+          'RAY right.bore.high 25 0 10 0 0 1 void',
+          'RAY exterior.right 70 0 6 1 0 0 void',
+          'RAY exterior.north 0 45 6 0 1 0 void',
+          'RAY exterior.above 0 0 15 0 0 1 void',
+          'RAY exterior.below 0 0 -3 0 0 -1 void',
+          ]
+          if is_drawn:
+              # The *actual* pointer-admitted coordinates, not the requested
+              # ideal 120x80 cursor positions, are authoritative. SVG screen
+              # projection rounds to 0.001 mm and can shift the rectangle by
+              # <1 mm depending on Chromium viewport/DPR. Do NOT weaken the
+              # AnvilCAD geometry check to a loose, static fixture witness.
+              # Calculate an independent analytic prism-minus-bores oracle
+              # from the immutable received canonical model archive (never
+              # from STEP, native producer metrics or independent readback).
+              data=json.loads((root/'current.archive.json').read_text())
+              journal=data['history']['document']['journal']
+              source=next((event['patch']['payload']['sketch']
+                  for event in reversed(journal)
+                  if event.get('featureId')=='sketch.plate'
+                  and 'sketch' in event.get('patch',{}).get('payload',{})),None)
+              assert source is not None,'no authored SKETCH source in current archive'
+              # Seed point coordinates are deliberately NOT authoritative
+              # after a structural contour edit: SKETCH preserves the initial
+              # point seeds and changes source-owned driving constraints.
+              # Independently interpret the bounded fixed-anchor/distanceX/Y
+              # constraint equations, not a runtime solver, STEP or mesh.
+              contour={int(p['id'].rsplit(':vertex:',1)[1]):p['id']
+                       for p in source['points'] if ':vertex:' in p['id']}
+              assert set(contour)==set(range(4)),contour
+              constraints=source['constraints']
+              def one(items,description):
+                  assert len(items)==1,(description,items)
+                  return items[0]
+              anchor=one([c for c in constraints if c.get('kind')=='fixed'
+                          and c.get('point')==contour[0]],'fixed contour anchor')
+              x0,y0=anchor['x'],anchor['y']
+              def location(index):
+                  if index==0:return x0,y0
+                  def d(axis):
+                      kind='distance'+axis.upper()
+                      return one([c for c in constraints if c.get('kind')==kind
+                                  and c.get('a')==contour[0]
+                                  and c.get('b')==contour[index]],kind)['value']
+                  return x0+d('x'),y0+d('y')
+              (ax,ay),(bx,by),(x1,y1),(dx,dy)=[location(i) for i in range(4)]
+              assert abs(ax-x0)<1e-9 and abs(ay-y0)<1e-9
+              assert abs(bx-x1)<1e-5 and abs(by-y0)<1e-5
+              assert abs(dx-x0)<1e-5 and abs(dy-y1)<1e-5
+              width,height=x1-x0,y1-y0
+              # Pixel-to-SVG projection followed by 1mm snapping yields
+              # source-authoritative constrained spans. Recent real Chromium
+              # pointer replay admitted 121x81, exactly at the old strict
+              # upper bounds. Keep a bounded 1.5mm pointer envelope here;
+              # the independent physical oracle BELOW uses the actual
+              # canonical source and retains its tight numerical budgets.
+              assert (138.5<=width<=141.5 if is_edge else 118.5<=width<=121.5),(width,is_edge)
+              assert 78.5<=height<=81.5,(width,height)
+              if is_edge:
+                  # Source constraint truth must agree with the actual
+                  # user-observed screen gesture, not merely a pixel preview.
+                  edit=report['authoredFeatures']['wholeEdgeOffset']
+                  assert abs(x1-edit['rightAfterMm'])<0.06,(x1,edit)
+              fixed={c['point']:(c['x'],c['y']) for c in constraints if c.get('kind')=='fixed'}
+              radii={c['circle']:c['value'] for c in constraints if c.get('kind')=='radius'}
+              circles=sorted([(fixed[c['center']][0],fixed[c['center']][1],radii[c['id']])
+                              for c in source['circles']],key=lambda v:v[0])
+              assert len(circles)==2,circles
+              assert all(abs(actual[0]-x)<0.001 and abs(actual[1]-40)<0.001
+                         and abs(actual[2]-6)<0.001
+                         for actual,x in zip(circles,[35,85])),circles
+              extrusions=[event['feature'] for event in journal
+                          if event['type']=='feature.create'
+                          and event['feature']['id']=='plate']
+              assert len(extrusions)==1,extrusions
+              initial_thickness=extrusions[0]['payload']['thicknessMm']
+              assert initial_thickness==8,initial_thickness
+              # The real 3D thickness grip authors feature.edit events AFTER
+              # extrusion and cut. The latest canonical authored plate payload,
+              # not its initial create or the native producer, determines truth.
+              latest_plate=next((
+                  event['patch']['payload']
+                  for event in reversed(journal)
+                  if event.get('type')=='feature.edit'
+                  and event.get('featureId')=='plate'
+                  and isinstance(event.get('patch',{}).get('payload'),dict)
+                  and 'thicknessMm' in event['patch']['payload']),None)
+              assert latest_plate is not None,'no retrospective authored thickness edit'
+              thickness=latest_plate['thicknessMm']
+              assert thickness==12,thickness
+              area_stock=width*height
+              cx,cy=(x0+x1)/2,(y0+y1)/2
+              holes=[(x-cx,y-cy,r,math.pi*r*r) for x,y,r in circles]
+              net_area=area_stock-sum(v[3] for v in holes)
+              assert net_area>0
+              volume=net_area*thickness
+              surface=2*net_area+2*(width+height)*thickness+sum(2*math.pi*r*thickness for x,y,r,ma in holes)
+              mx=-sum(x*ma for x,y,r,ma in holes)/net_area
+              my=-sum(y*ma for x,y,r,ma in holes)/net_area
+              vx=(area_stock*width**2/12-sum(ma*(x*x+r*r/4) for x,y,r,ma in holes))/net_area-mx*mx
+              vy=(area_stock*height**2/12-sum(ma*(y*y+r*r/4) for x,y,r,ma in holes))/net_area-my*my
+              vz=thickness**2/12
+              vxy=-sum(ma*x*y for x,y,r,ma in holes)/net_area-mx*my
+              def window(v,rel=0.003):
+                  return f'{v-abs(v)*rel:.7f} {v+abs(v)*rel:.7f}'
+              def close(v,delta=0.12):
+                  return f'{v-delta:.7f} {v+delta:.7f}'
+              lines=[
+                'INTUIT3D_3D_WITNESS_V2',
+                'VOLUME '+window(volume),
+                'AREA '+window(surface),
+                'CENTROID '+close(mx)+' '+close(my)+' '+close(thickness/2),
+                'COVARIANCE '+window(vx,0.005)+' '+window(vy,0.005)+' '+window(vz,0.005)+' '+close(vxy,0.05)+' '+close(0,0.05)+' '+close(0,0.05),
+                'RAY center.material 0 20 4 0 0 1 material',
+                'RAY southwest.material -50 -30 4 0 0 1 material',
+                'RAY northeast.material 50 30 4 0 0 1 material',
+                'RAY south.material 0 -20 4 0 0 1 material',
+                'RAY northwest.material -45 20 2 0 0 1 material',
+                'RAY southeast.material 45 -20 6 0 0 1 material',
+                f'RAY left.bore {holes[0][0]:.6f} {holes[0][1]:.6f} 4 0 0 1 void',
+                f'RAY right.bore {holes[1][0]:.6f} {holes[1][1]:.6f} 4 0 0 1 void',
+                f'RAY left.bore.high {holes[0][0]:.6f} {holes[0][1]:.6f} 7 0 0 1 void',
+                f'RAY right.bore.high {holes[1][0]:.6f} {holes[1][1]:.6f} 7 0 0 1 void',
+                f'RAY exterior.right {width/2+10:.6f} 0 4 1 0 0 void',
+                'RAY exterior.north 0 45 4 0 1 0 void',
+                'RAY exterior.above 0 0 16 0 0 1 void',
+                'RAY exterior.below 0 0 -3 0 0 -1 void',
+              ]
+              print('SOURCE_DERIVED_INDEPENDENT_ANALYTIC_ORACLE',
+                    json.dumps({'actualPointerWidthMm':width,
+                                'actualPointerHeightMm':height,
+                                'retrospectiveThicknessMm':thickness,
+                                'sourceVolumeMm3':volume,'sourceSurfaceMm2':surface,
+                                'sourceCentroid':[mx,my,thickness/2],
+                                'sourceCovariance':[vx,vy,vz,vxy]}))
+          (root/'independent-plate-12mm-witness.v2.txt').write_text('\n'.join(lines)+'\n')
+          print('BROWSER_CURRENT_AND_EARLIER_SOURCE_CUSTODY_PASS',
+                json.dumps({k:{'revision':v['source']['revision'],
+                  'stepSha256':v['stepSha256']} for k,v in identities.items()}))
+          PY
+      - name: Execute actual independent AnvilCAD geometry on original browser STEP bytes and earlier wrong-solid negative
+        if: ${{ !cancelled() && steps.browser_capture.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$INTUIT3D_ANVIL_PROBE_SHA256"
+          probe="$INTUIT3D_ANVIL_STEP_PROBE"
+          test -x "$probe"
+          test "$(sha256sum "$probe" | cut -d' ' -f1)" = "$expected"
+          root="$RUNNER_TEMP/cad-evidence/browser"
+          python3 conformance/external-cad/session_step.py \
+            --current-archive "$root/current.archive.json" \
+            --current-receipt "$root/current.receipt.json" \
+            --current-step "$root/current.step" \
+            --negative-archive "$root/earlier.archive.json" \
+            --negative-receipt "$root/earlier.receipt.json" \
+            --negative-step "$root/earlier.step" \
+            --witness "$root/independent-plate-12mm-witness.v2.txt" \
+            --witness-sha256 "$(sha256sum "$root/independent-plate-12mm-witness.v2.txt" | cut -d' ' -f1)" \
+            --probe "$probe" --probe-sha256 "$expected" \
+            --anvil-source-sha 50c053840933c92d598976e837e63ccd7626c312 \
+            --output-dir "$root/independent-physical"
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'cad-evidence'/'browser'/'independent-physical'/'qualification.json'
+          result=json.loads(p.read_text())
+          assert result['status']=='INDEPENDENT_CAD_PASS_SESSION_CUSTODY_UNATTESTED',result
+          assert result['independentCadPhysicalPass'] is True,result
+          assert result['browserClickAttested'] is False,result
+          # The independent standalone importer cannot attest browser actions.
+          # This paired workflow separately executes and preserves real CDP clicks,
+          # original custody ZIPs, and source-matched native host receipts.
+          print('CONNECTED_PINNED_CHROMIUM_CXX_STEP_INDEPENDENT_ANVIL_PHYSICAL_PASS')
+          PY
+      # Bind the original browser and independent-import evidence to the
+      # exact checked-out candidate and fresh installed worker.
+      - name: Seal exact checked-out source and original physical evidence
+        shell: bash
+        env:
+          PHYSICAL_TESTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PHYSICAL_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PHYSICAL_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'cad-evidence'/'browser'
+          sha=lambda b: hashlib.sha256(b).hexdigest()
+          tested=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          assert tested==os.environ['PHYSICAL_TESTED_SHA'],(tested,os.environ['PHYSICAL_TESTED_SHA'])
+          assert len(tested)==40 and all(ch in '0123456789abcdef' for ch in tested)
+          # Verify executed source bytes, not merely commit identity: this
+          # fails if a build/setup step silently rewrote the source under test.
+          paths=[
+              '.github/workflows/native-cad-catalogue.yml',
+              'tooling/qualify-pinned-browser-step.mjs',
+              'packages/workflow-runtime/live-plate-session.mjs',
+              'apps/web/src/RuntimeWorkbench.tsx',
+              'apps/web/src/RuntimeGeometryViewport.tsx',
+              'conformance/external-cad/session_step.py',
+          ]
+          sources={}
+          for path in paths:
+              working=pathlib.Path(path).read_bytes()
+              committed=subprocess.check_output(['git','show','HEAD:'+path])
+              assert working==committed,'Executed source was modified after checkout: '+path
+              sources[path]=sha(working)
+          browser=json.loads((root/'browser-receipt.json').read_text())
+          physical_file=root/'independent-physical/qualification.json'
+          physical=json.loads(physical_file.read_text())
+          assert browser['journey']=='drawn-edge-offset',browser.get('journey')
+          assert browser['provider'].startswith('actual installed Linux OCCT8 C++')
+          assert physical['independentCadPhysicalPass'] is True,physical
+          assert physical['status']=='INDEPENDENT_CAD_PASS_SESSION_CUSTODY_UNATTESTED'
+          assert browser['nativeWorkerSha256']==os.environ['INTUIT3D_OCCT8_WORKER_SHA256']
+          original={}
+          for stage,name in [('earlier','earlier-one-bore.zip'),('current','current-two-bores.zip')]:
+              data=(root/name).read_bytes()
+              digest=sha(data)
+              assert digest==browser[stage]['sha256'],stage
+              original[stage]={'file':name,'sha256':digest}
+          assert original['earlier']['sha256']!=original['current']['sha256']
+          custody={
+              'schema':'intuit3d.integration.executed-physical-source-custody/v1',
+              'testedCheckoutCommit':tested,
+              'candidateHeadCommit':os.environ['PHYSICAL_CANDIDATE_SHA'],
+              'baseCommitAtTrigger':os.environ['PHYSICAL_BASE_SHA'],
+              'sourceFilesSha256':sources,
+              'nativeWorkerSha256':browser['nativeWorkerSha256'],
+              'originalBrowserZips':original,
+              'independentCadReportSha256':sha(physical_file.read_bytes()),
+              'independentCadPhysicalPass':True,
+              'journey':browser['journey'],
+              'scope':'real Chromium pointer-drawn bounded plate, genuine pinned Linux OCCT8 C++ STEP, non-OCCT AnvilCAD',
+              'limitations':['No general polygon B-rep claim','No Windows-native OCCT8','No private Windows Firefox human replay'],
+          }
+          (root/'source-custody.json').write_text(json.dumps(custody,sort_keys=True,indent=2)+'\n')
+          print('EXACT_CHECKOUT_PINNED_BROWSER_INDEPENDENT_STEP_CUSTODY_PASS',
+                json.dumps({'checkout':tested,'candidate':custody['candidateHeadCommit'],
+                            'currentStepSha256':original['current']['sha256'],
+                            'independentCadReportSha256':custody['independentCadReportSha256']}))
+          PY
       - name: Publish actual provenance, physical receipts and failed runs
         if: always()
         uses: actions/upload-artifact@v4

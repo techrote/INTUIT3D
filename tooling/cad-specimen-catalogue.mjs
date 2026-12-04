@@ -85,6 +85,7 @@ async function native(){
     const prefix=spec.id+'-'+stage;
     const source=s.session.save();
     const archiveSha256=write(dir,prefix+'.i3d-model.json',source);
+    const nativeStarted=performance.now();
     const out=await s.session.evaluate({url:host.url,token:host.token,
       requestId:'specimen.'+prefix,exportStep:true,requiredBackend:'OCCT-cxx-8.0.1',deadlineMs:120000});
     assert.equal(out.kind,'experimental_plate_evaluated',JSON.stringify(out.kind==='unresolved'?out:{kind:out.kind}));
@@ -101,11 +102,14 @@ async function native(){
     const want=assertPlate(out.result.intendedPlate,spec,edited);
     const volume=out.result.observed.source.volumeMm3;
     assert.ok(Number.isFinite(volume)&&Math.abs(volume-want.volumeMm3)<=Math.max(1e-7,want.volumeMm3*1e-9));
+    const nativeElapsedMs=performance.now()-nativeStarted;
+    const independentStarted=performance.now();
     const independent=await verifyCurrentLivePlateStep({session:s.session,evaluation:out,
       probeExecutable:probe,expectedProbeSha256:probeSha});
     json(dir,prefix+'.receipt.json',{sourceCommit,archiveSha256,stepSha256:out.step.sha256,
       backend:out.result.backend,expected:want,observedVolumeMm3:volume,
       nativePart21Audit:out.result.part21Audit,independent,
+      timing:{nativeAndCustodyMs:nativeElapsedMs,independentImportMs:performance.now()-independentStarted},
       exactAuthority:false,generalInteroperabilityClaim:false});
     return out.step.sha256;
   }

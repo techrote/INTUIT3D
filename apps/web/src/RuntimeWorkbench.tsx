@@ -20,6 +20,7 @@ import {insertModelContourTab,previewModelContourTab,inspectModelTabbedContour,e
 import {inspectModelContourEdges,dragModelClosedContourEdge,offsetModelClosedContourEdge}
   from './closedContourEdgeBridge';
 import { HistoricalEditInspector } from './HistoricalEditInspector';
+import { TopologyRepairPanel } from './TopologyRepairPanel';
 import { ProfileNumericEditor } from './ProfileNumericEditor';
 import { SelectedEdgeHoleEditor } from './SelectedEdgeHoleEditor';
 import { selectModelProfileAtPointer, inspectModelPointerProfile, dragModelPointerProfileHandle } from './pointerProfileBridge';
@@ -1410,6 +1411,12 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
             </button>;
           })}
         </div>
+        <TopologyRepairPanel history={history} selected={selected}
+          disabled={!!pendingImport||!!loadingFile}
+          onCommit={(next,source)=>{
+            if(liveHistory.current!==source)return false;
+            acceptHistory(next);return true;
+          }} onMessage={setMessage}/>
         <div className="browser-footnote">Semantic history is persisted by INTENT. The mesh is disposable; no topology IDs are taken from triangles.</div>
       </aside>
       <main className="editor-center" aria-label="Model-backed plate editor">
