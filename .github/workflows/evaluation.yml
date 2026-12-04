@@ -106,6 +106,9 @@ jobs:
       - name: Smoke standalone Windows folder before packaging
         working-directory: ${{ runner.temp }}/INTUIT3D-Evaluation
         run: npm run dev:local -- --smoke
+      - name: Generate and verify real authored source specimen archives (no native claim)
+        working-directory: ${{ runner.temp }}/INTUIT3D-Evaluation
+        run: node tooling/cad-specimen-catalogue.mjs --source-only Specimens
       - name: Seal and verify portable bundle contents
         working-directory: ${{ runner.temp }}/INTUIT3D-Evaluation
         run: |
@@ -141,6 +144,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Extracted manifest verification failed' }
             node evaluation/link-workspaces.mjs
             if ($LASTEXITCODE -ne 0) { throw 'Extracted Windows workspace junction preparation failed' }
+            node tooling/cad-specimen-catalogue.mjs --verify Specimens
+            if ($LASTEXITCODE -ne 0) { throw 'Extracted authored specimen verification failed' }
             node tooling/dev-local.mjs --smoke
             if ($LASTEXITCODE -ne 0) { throw 'Extracted startup smoke failed' }
           } finally { Pop-Location }

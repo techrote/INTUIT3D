@@ -1,0 +1,56 @@
+# Engineering specimen catalogue (bounded evaluation)
+
+This catalogue uses the existing blank INTENT document, accepted SKETCH contour
+and hole transactions, and RUNTIME's explicit extrusion and targeted cut.
+It does not introduce a second model authority. It deliberately restricts its
+first eight examples to single-body rectangular through-bore components
+rather than pretending that the plate-v1 provider can export assemblies,
+recesses, bent flanges, curved outer contours or stepped solids.
+
+The Windows evaluation ZIP includes **Specimens/**, containing eight initial
+and eight retrospectively edited .i3d-model.json files, and CATALOGUE.json.
+Open an archive using the normal model-backed Workbench Open/Replace flow.
+Try editing the outline, undo/redo, saving, reopening and changing the
+extrusion depth. The edited archive widens the original by 10 mm while
+retaining its authored bore coordinates and semantic body identity.
+
+Catalogue entries: mounting plate, motor-foot adapter, fixture plate,
+instrument panel, spacer plate, bearing retainer, cable-gland panel, and
+sensor mount. The index records dimensions, nominal body count, centred
+bore positions and independent analytic volume in mm³. The sketch origin
+is the lower-left of the authored rectangle; the plate-v1 export is centred.
+
+**Evidence distinction:** The bundled archives and their checks are source
+and analytic evidence only. They are not STEP files and do not establish
+native execution, mouse authoring, Firefox acceptance or general CAD
+accuracy. No mock geometry is shipped.
+
+From a locked development checkout (Node 22, npm ci):
+
+    node tooling/cad-specimen-catalogue.mjs --source-only ./new-specimens
+    node tooling/cad-specimen-catalogue.mjs --verify ./new-specimens
+
+The generator refuses an existing output directory. Verification checks
+digests, canonical reopen and actual analytic reconstruction. The root test
+suite also exercises all eight from-empty retrospective workflows and an
+atomic self-intersecting-contour refusal.
+
+## Optional actual pinned Linux native campaign
+
+Use the already verified offline OCCT 8.0.1 executable and separately
+compiled non-OCCT AnvilCAD probe. See platform/native-toolchain/README.md.
+Set the absolute canonical executable paths and independently verified binary
+SHA-256 values in INTUIT3D_OCCT8_WORKER, INTUIT3D_OCCT8_WORKER_SHA256,
+INTUIT3D_ANVIL_STEP_PROBE and INTUIT3D_ANVIL_PROBE_SHA256. Never use archive
+hashes as executable hashes. Run from a clean tracked source checkout:
+
+    node tooling/cad-specimen-catalogue.mjs --native ./new-native-evidence
+
+The runner demands the real authenticated pinned local provider, captures
+the original/edited/reopened source archives and actual STEP bytes, validates
+the native plate metrics against authored dimensions and sends the same
+current STEP to the independent importer. It retains per-specimen receipts,
+binary/source provenance and any failures. A failed run remains failed;
+no OCP or synthetic fallback. This campaign is NOT a Windows-native or
+graphical proof. Neither the generator nor the native runner changes the
+application's source, provider authority, or STEP acceptance policy.
