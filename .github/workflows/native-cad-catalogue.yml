@@ -1,0 +1,145 @@
+# Fresh source-bound physical campaign. No historical Actions artifact input.
+name: Native CAD catalogue - fresh OCCT8 and independent AnvilCAD
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-cad-catalogue.yml'
+      - 'tooling/cad-specimen-catalogue.mjs'
+      - 'tooling/cad-specimens.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-cad-catalogue-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  physical:
+    name: Linux / freshly compiled OCCT8 and AnvilCAD / authored physical specimens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      ANVIL_PIN: '50c053840933c92d598976e837e63ccd7626c312'
+    steps:
+      - name: Checkout exact candidate source, never an old native artifact
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install native build prerequisites and exact-source JavaScript dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cad-native" "$RUNNER_TEMP/cad-evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/cad-evidence/source.txt"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git cmake ninja-build g++ python3 patchelf binutils
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tooling/tests/cad-specimens.test.mjs
+          npm run build --workspace @intuit3d/web
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Acquire official immutable OCCT source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 platform/native-toolchain/fetch_pinned_occt.py \
+            --destination "$RUNNER_TEMP/cad-native/occt" \
+            --evidence "$RUNNER_TEMP/cad-evidence/occt-source" --timeout 1200
+      - name: Build genuine pinned OCCT8 C++ worker and verify native seed plates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 platform/native-toolchain/qualify.py \
+            --kernel-tree "$GITHUB_WORKSPACE" \
+            --source "$RUNNER_TEMP/cad-native/occt" \
+            --prefix "$RUNNER_TEMP/cad-native/prefix" \
+            --output "$RUNNER_TEMP/cad-evidence/occt-qualification" \
+            --jobs 2 --timeout 5400 --native-timeout 60
+          python3 - "$RUNNER_TEMP/cad-evidence/occt-qualification/qualification.json" "$(git rev-parse HEAD)" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=json.loads(Path(sys.argv[1]).read_text())
+          assert p['status']=='NATIVE_EXPERIMENTAL_PASS' and p['nativeCppExecuted'] is True,p
+          assert p['kernelSourceCommit']==sys.argv[2],p
+          assert len(p['artifacts'])==2,p
+          PY
+          worker="$RUNNER_TEMP/cad-evidence/occt-qualification/worker-build/intuit3d_occt8_plate"
+          test -x "$worker"
+          worker="$(realpath "$worker")"
+          digest="$(sha256sum "$worker" | cut -d' ' -f1)"
+          printf 'INTUIT3D_OCCT8_WORKER=%s\nINTUIT3D_OCCT8_WORKER_SHA256=%s\n' "$worker" "$digest" >> "$GITHUB_ENV"
+          printf '%s  %s\n' "$digest" "$worker" > "$RUNNER_TEMP/cad-evidence/worker.sha256"
+      - name: Compile source-pinned independent non-OCCT AnvilCAD probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$RUNNER_TEMP/cad-native/anvilcad"
+          git clone --quiet --filter=blob:none https://github.com/swperb/anvilcad.git "$tree"
+          git -C "$tree" checkout --quiet --detach "$ANVIL_PIN"
+          test "$(git -C "$tree" rev-parse HEAD)" = "$ANVIL_PIN"
+          test -z "$(git -C "$tree" status --porcelain)"
+          {
+            printf 'anvil_source=%s\n' "$ANVIL_PIN"
+            sha256sum "$tree/Cargo.lock" conformance/external-cad/anvil_step_probe.rs
+            cargo -V
+            rustc -Vv
+          } > "$RUNNER_TEMP/cad-evidence/anvil-build-provenance.txt"
+          cp conformance/external-cad/anvil_step_probe.rs "$tree/crates/anvil-step/examples/intuit_step_probe.rs"
+          (cd "$tree" && cargo build --locked --release -p anvil-step --example intuit_step_probe) \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/anvil-build.log"
+          probe="$(realpath "$tree/target/release/examples/intuit_step_probe")"
+          test -x "$probe"
+          digest="$(sha256sum "$probe" | cut -d' ' -f1)"
+          printf '%s  %s\n' "$digest" "$probe" >> "$RUNNER_TEMP/cad-evidence/anvil-build-provenance.txt"
+          printf 'INTUIT3D_ANVIL_STEP_PROBE=%s\nINTUIT3D_ANVIL_PROBE_SHA256=%s\n' "$probe" "$digest" >> "$GITHUB_ENV"
+      - name: Execute the original from-empty Runtime donor with independent import
+        shell: bash
+        env:
+          INTUIT3D_NATIVE_EVIDENCE_DIR: ${{ runner.temp }}/cad-evidence/from-empty-donor
+        run: |
+          set -euo pipefail
+          npm run demo:occt8:from-empty:independent --workspace @intuit3d/workflow-runtime \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/from-empty-donor.log"
+      - name: Native and independent STEP execution for all eight initial, edited and reopened specimens
+        if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tooling/cad-specimen-catalogue.mjs --native "$RUNNER_TEMP/cad-evidence/specimens" \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/specimens.log"
+          python3 - "$RUNNER_TEMP/cad-evidence/specimens" "$(git rev-parse HEAD)" <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1]); run=json.loads((root/'RESULTS.json').read_text())
+          assert run['sourceCommit']==sys.argv[2] and not run['failures'] and len(set(run['passed']))==8,run
+          for spec in run['passed']:
+              for stage in ('initial','edited','reopened'):
+                  prefix=root/(spec+'-'+stage)
+                  receipt=json.loads(Path(str(prefix)+'.receipt.json').read_text())
+                  sample=receipt['independent']['sample']
+                  assert receipt['sourceCommit']==sys.argv[2] and sample['importedExactBrep'] is True,receipt
+                  assert receipt['expected']['bodyCount']==1 and sample['rays'],receipt
+          print('NATIVE_CAD_CATALOGUE_PHYSICAL_PASS 8 specimens / 24 current revision STEP imports')
+          PY
+      - name: Real Chromium authoring to native downloaded STEP custody
+        if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
+        shell: bash
+        env:
+          INTUIT3D_BROWSER_DRAWN_FROM_EMPTY: '1'
+          INTUIT3D_PINNED_BROWSER_ARTIFACTS: ${{ runner.temp }}/cad-evidence/browser
+        run: |
+          set -euo pipefail
+          node tooling/qualify-pinned-browser-step.mjs
+      - name: Publish actual provenance, physical receipts and failed runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-cad-catalogue-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/cad-evidence
+            !${{ runner.temp }}/cad-evidence/occt-qualification/worker-build/**
+          retention-days: 30
+          if-no-files-found: error

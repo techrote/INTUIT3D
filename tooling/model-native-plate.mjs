@@ -85,15 +85,18 @@ export function plateRequestFromHistory(history,exportStep=true) {
       plate.sourceSketchId!=='sketch.plate'||!plate.profile) {
     throw Error('no current admitted plate preview; unresolved feature cannot export');
   }
-  if(cut?.status!=='pending_exact_provider'||cut.modelStatus!=='ready') {
-    throw Error('no explicit executable cut intent; refusing inferred through-hole');
-  }
+  // Diagnose an explicit semantic mismatch before the readiness gate: a
+  // stricter Runtime may already have refused this cut. Neither check is
+  // optional, and absent/non-cut intent still fails closed.
   const authoredCut=model.featuresOf(history.document).find(f=>f.id==='cut');
-  if(authoredCut?.kind!=='cut'||authoredCut.payload?.targetBodyId!==plate.bodyId||
+  if(authoredCut?.kind==='cut'&&(authoredCut.payload?.targetBodyId!==plate.bodyId||
       authoredCut.payload?.sourceSketchId!==plate.sourceSketchId||
       !authoredCut.dependsOn.includes('plate')||
-      !authoredCut.writeTargets.includes(plate.bodyId)) {
+      !authoredCut.writeTargets.includes(plate.bodyId))) {
     throw Error('cut semantic target/source mismatch');
+  }
+  if(authoredCut?.kind!=='cut'||cut?.status!=='pending_exact_provider'||cut.modelStatus!=='ready') {
+    throw Error('no explicit executable cut intent; refusing inferred through-hole');
   }
   const profile=plate.profile;
   if(profile.status!=='analytic_profile_only'||profile.units!=='mm'||

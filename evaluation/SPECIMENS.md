@@ -54,3 +54,16 @@ binary/source provenance and any failures. A failed run remains failed;
 no OCP or synthetic fallback. This campaign is NOT a Windows-native or
 graphical proof. Neither the generator nor the native runner changes the
 application's source, provider authority, or STEP acceptance policy.
+
+## Cumulative native campaign
+
+The fresh-build `native-cad-catalogue.yml` workflow compiles the exact candidate
+OCCT worker against pinned OCCT 8.0.1 and the independent probe against pinned
+AnvilCAD source. It executes the from-empty RUNTIME donor and all eight
+specimens in initial, edited and reopened states using those actual executables.
+It publishes receipts and build provenance even on failure; no old Actions
+artifact or synthetic provider substitutes for physical execution. The catalogue
+also analytically checks the independent probe's fixed material/void ray
+locations before the physical campaign. The large gland bore is located at
+100 mm in the authored sketch so the edited specimen's fixed material rays
+remain inside material. Browser and Windows-native qualification remain separate.

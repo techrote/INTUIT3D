@@ -26,7 +26,7 @@ const specs=[
   ['instrument-panel',160,80,3,[[40,40,10],[120,40,8]]],
   ['spacer-plate',80,50,15,[[20,25,4],[60,25,4]]],
   ['bearing-retainer',100,70,6,[[25,35,8],[75,35,8]]],
-  ['cable-gland-panel',120,60,4,[[30,30,9],[90,30,12]]],
+  ['cable-gland-panel',120,60,4,[[30,30,9],[100,30,12]]],
   ['sensor-mount',90,60,5,[[20,30,3],[70,30,5]]],
 ];
 export const specimens=Object.freeze(specs.map(([id,width,depth,thickness,holes])=>
@@ -83,6 +83,30 @@ export function expected(spec,edited=false){
     holes:spec.holes.map(h=>({x:h.x-width/2,y:h.y-spec.depth/2,radius:h.radius})),
     volumeMm3:(width*spec.depth-spec.holes.reduce((sum,h)=>sum+Math.PI*h.radius*h.radius,0))*spec.thickness};
 }
+
+/** Independent analytic classification of the fixed V1 AnvilCAD sample rays.
+ * This tests the specimen design, not native geometry or the importer. Never
+ * loosen the physical probe or relabel a material ray to accommodate a bore. */
+export function assertSpecimenProbeLayout(spec,edited=false){
+  const p=expected(spec,edited);
+  const material=(x,y)=>Math.abs(x)<p.width/2 && Math.abs(y)<p.depth/2 &&
+    p.holes.every(h=>Math.hypot(x-h.x,y-h.y)>h.radius);
+  const probes=[[-p.width/6,-p.depth/6],[p.width/6,-p.depth/6],
+    [-p.width/6,p.depth/6],[p.width/6,p.depth/6]];
+  if(!p.holes.some(h=>Math.abs(h.x)<1e-9&&Math.abs(h.y)<1e-9))probes.push([0,0]);
+  for(const [x,y] of probes)assert.ok(material(x,y),spec.id+' fixed material ray enters void at '+x+','+y);
+  for(const h of p.holes){
+    assert.ok(!material(h.x,h.y),spec.id+' bore centre must be void');
+    const delta=Math.min(h.radius*0.15,0.75);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]){
+      const point=r=>[h.x+dx*r,h.y+dy*r];
+      assert.ok(!material(...point(h.radius-delta)),spec.id+' inner bore ray must be void');
+      assert.ok(material(...point(h.radius+delta)),spec.id+' outer bore ray must be material');
+    }
+  }
+  assert.ok(!material(p.width/2+10,0),spec.id+' exterior ray must be void');
+}
+
 function near(a,b){assert.ok(Number.isFinite(a)&&Math.abs(a-b)<=Math.max(1e-7,Math.abs(b)*1e-9),
   'dimension mismatch: '+a+' != '+b);}
 const ordered=holes=>[...holes].sort((a,b)=>a.x-b.x||a.y-b.y||a.radius-b.radius);
