@@ -118,6 +118,19 @@ test('independent authoring reordering preserves dependency semantics and all ci
   assert.equal(runtime.inspect(moved).authoredOrder[0],'sketch.1');
 });
 
+test('depth-only intent edits retain the identical source and append only the changed semantic event',()=>{
+  const h=add(empty(),shapes[0]),r=row(h),source=model.featuresOf(h.document).find(f=>f.id===r.sketchFeatureId);
+  // Field order in a UI-generated value is not a change to engineering intent.
+  const reordered={outerRadiusMm:r.shape.outerRadiusMm,centerYmm:r.shape.centerYmm,kind:r.shape.kind,centerXmm:r.shape.centerXmm};
+  const next=editMechanicalBody(h,{...common(h,'depth.only'),bodyId:r.bodyId,
+    expectedSketchSignature:r.sketchSignature,shape:reordered,depthMm:18},services);
+  assert.equal(next.history.document.revision,h.document.revision+1);
+  assert.equal(next.history.document.journal.at(-1).featureId,r.extrudeFeatureId);
+  assert.deepEqual(model.featuresOf(next.history.document).find(f=>f.id===r.sketchFeatureId),source);
+  assert.deepEqual(next.invalidation.invalidatedFeatureIds,[r.extrudeFeatureId]);
+  assert.equal(row(runtime.undo(next.history,['undo.depth.only'])).depthMm,12);
+});
+
 test('retrospective named expression controls body height without rewriting fallback and cannot be erased by direct edit',()=>{
   let h=add(empty(),shapes[0]);
   h=runtime.commit(h,[{eventId:'create.parameter',type:'feature.create',feature:{id:'parameter.height',kind:'parameter',

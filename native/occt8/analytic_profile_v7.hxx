@@ -90,6 +90,8 @@ Intent read(const std::filesystem::path& path){
  for(int i=0;i<cut_count;++i){
   RectCut c;char kind=0;require(bool(in>>c.id>>kind>>c.x>>c.y>>c.width>>c.depth>>c.cut_depth)&&id_ok(c.id)&&semantic_ids.insert(c.id).second&&(kind=='C'||kind=='R'),"cut header/identity");c.circular=kind=='C';
   require(finite(c.x)&&finite(c.y)&&dimension(c.width)&&dimension(c.cut_depth)&&c.cut_depth<=q.thickness&&(c.circular?c.depth==0:dimension(c.depth)),"cut dimensions");
+  const double floor=q.thickness-c.cut_depth;
+  require(floor==0||floor>=contact_uncertainty,"blind cut leaves less than 0.000001 mm of material; explicit through cut or thicker floor required");
   const auto* enclosed=enclosed_void(q,c);
   for(const auto& previous:footprints) { require((enclosed&&previous.id==enclosed->id)||separate(previous,c),"cut intersects/touches prior material removal"); }
   footprints.push_back(c);q.cuts.push_back(c);

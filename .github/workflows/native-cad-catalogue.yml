@@ -6,6 +6,11 @@ on:
       - '.github/workflows/native-cad-catalogue.yml'
       - 'tooling/cad-specimen-catalogue.mjs'
       - 'tooling/cad-specimens.mjs'
+      - 'tooling/mechanical-*.mjs'
+      - 'native/**'
+      - 'packages/workflow-runtime/**'
+      - 'packages/kernel-contract/**'
+      - 'conformance/external-cad/anvil_step_probe.rs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends git cmake ninja-build g++ python3 patchelf binutils
           npm ci --ignore-scripts --no-audit --no-fund
           node --experimental-strip-types --test tooling/tests/cad-specimens.test.mjs
+          node --experimental-strip-types --test tooling/tests/mechanical-specimens.test.mjs
           npm run build --workspace @intuit3d/web
           test -z "$(git status --porcelain --untracked-files=no)"
       - name: Acquire official immutable OCCT source
@@ -119,6 +125,17 @@ jobs:
           digest="$(sha256sum "$probe" | cut -d' ' -f1)"
           printf '%s  %s\n' "$digest" "$probe" >> "$RUNNER_TEMP/cad-evidence/anvil-build-provenance.txt"
           printf 'INTUIT3D_ANVIL_STEP_PROBE=%s\nINTUIT3D_ANVIL_PROBE_SHA256=%s\n' "$probe" "$digest" >> "$GITHUB_ENV"
+      - name: Qualify integrated analytic provider and ten semantic mechanical histories
+        if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node packages/kernel-contract/examples/pinned-occt8-analytic-profile.mjs \
+            "$INTUIT3D_OCCT8_WORKER" "$RUNNER_TEMP/cad-evidence/analytic-provider" \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/analytic-provider.log"
+          export INTUIT3D_OCCT8_BUILD_EVIDENCE="$RUNNER_TEMP/cad-evidence/analytic-provider/qualification.json"
+          node tooling/mechanical-catalogue.mjs --native "$RUNNER_TEMP/cad-evidence/mechanical" \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/mechanical.log"
       - name: Execute the original from-empty Runtime donor with independent import
         shell: bash
         env:

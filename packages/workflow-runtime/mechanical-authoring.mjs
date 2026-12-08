@@ -3,6 +3,7 @@ import {featuresOf,featureSnapshotsOf,planProject} from '@intuit3d/model';
 import {inspectBodyCutChain} from '@intuit3d/model/body-cut-chain';
 import {createMechanicalProfile,inspectMechanicalProfile,normalizeMechanicalShape}
   from '@intuit3d/sketch/analytic-profile/v1';
+export {inspectRuntimeAnalyticBody as inspectMechanicalBodyNativeReadiness} from './analytic-body.mjs';
 
 const ID=/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
 const fail=message=>{throw new TypeError('mechanical authoring: '+message);};
@@ -85,15 +86,20 @@ export function editMechanicalBody(history,request,services){
   const {runtime,features,report}=context(history,request,services),{base,source}=baseFor(features,request.bodyId);
   const previous=sourceInspection(source);
   if(previous.sourceSignature!==request.expectedSketchSignature)fail('stale source SKETCH signature');
-  const shape=preserveKind(previous,request.shape),profile=createMechanicalProfile(source.id,shape),thicknessMm=depth(request.depthMm);
+  const shape=preserveKind(previous,request.shape),thicknessMm=depth(request.depthMm);
+  const shapeChanged=Object.keys(previous.shape).some(key=>previous.shape[key]!==shape[key]);
   const bound=base.payload.dimensionBindings?.entries?.some(e=>e.field==='thicknessMm');
   if(bound&&status(report,base.id)?.thicknessMm!==thicknessMm)
     fail('body depth is parameter-bound; edit the parameter or explicitly detach its binding');
-  const events=[{eventId:request.eventPrefix+'.sketch',type:'feature.edit',featureId:source.id,
-    patch:{payload:{...source.payload,...sketchPayload(profile)}}}];
+  const events=[];
+  if(shapeChanged){
+    const profile=createMechanicalProfile(source.id,shape);
+    events.push({eventId:request.eventPrefix+'.sketch',type:'feature.edit',featureId:source.id,
+      patch:{payload:{...source.payload,...sketchPayload(profile)}}});
+  }
   if(!bound&&base.payload.thicknessMm!==thicknessMm)events.push({eventId:request.eventPrefix+'.depth',type:'feature.edit',
     featureId:base.id,patch:{payload:{...base.payload,thicknessMm}}});
-  if(JSON.stringify(previous.shape)===JSON.stringify(shape)&&status(report,base.id)?.thicknessMm===thicknessMm)
+  if(!shapeChanged&&status(report,base.id)?.thicknessMm===thicknessMm)
     fail('body dimensions are unchanged');
   const next=runtime.commit(history,events,request.expectedRevision);
   if(status(runtime.inspect(next),base.id)?.status!=='preview_only')fail('edited body has no admitted analytic profile');
@@ -270,8 +276,15 @@ export function repairMechanicalProfile(history,request,services){
   const next=runtime.commit(history,[{eventId:request.eventPrefix+'.repair',type:'feature.edit',featureId:consumer.id,
     patch:{dependsOn,payload:{...consumer.payload,sourceSketchId:replacement.sketchFeatureId,
       mechanicalAuthoring:authoring(inspection.profileKind)}}}],request.expectedRevision);
-  const nextState=status(runtime.inspect(next),consumer.id);
-  if(!['preview_only','pending_exact_provider'].includes(nextState?.status))fail('replacement did not repair selected consumer dependencies');
+  const nextReport=runtime.inspect(next),nextState=status(nextReport,consumer.id);
+  // A later cut remains pending behind a native-only earlier cut. Its source
+  // can still be repaired semantically; that must not fabricate exact geometry
+  // or require discarding the earlier writer to unblock the repair command.
+  const sourceAdmitted=status(nextReport,replacement.sketchFeatureId)?.status==='analytic_profile_only';
+  const cutReady=consumer.kind==='cut'&&sourceAdmitted&&
+    planProject(next.document).features.find(f=>f.feature.id===consumer.id)?.status==='ready'&&
+    inspectBodyCutChain(next.document,request.bodyId).status==='ready';
+  if(nextState?.status!=='preview_only'&&!cutReady)fail('replacement did not repair selected consumer dependencies');
   return committed(history,next,runtime,request.bodyId);
 }
 

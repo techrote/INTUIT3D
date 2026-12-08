@@ -60,6 +60,16 @@ class AnalyticContract(unittest.TestCase):
         bad=copy.deepcopy(q);bad['profile']['holes'].append({'id':'other_void','x':13,'y':0,'radiusMm':2})
         with self.assertRaises(ValueError):validate_analytic_request(bad)
 
+    def test_blind_floor_refusal_band_preserves_explicit_depth(self):
+        for kind in ('circle','rectangle'):
+            q=request();q['cuts']=[next(c for c in q['cuts'] if c['kind']==kind)]
+            for floor in (.9e-6,1e-7,1e-8):
+                q['cuts'][0]['cutDepthMm']=q['profile']['thickness']-floor
+                with self.assertRaisesRegex(ValueError,'blind cut leaves less'):validate_analytic_request(q)
+            for floor in (0,1.1e-6,2e-6):
+                depth=q['profile']['thickness']-floor;q['cuts'][0]['cutDepthMm']=depth
+                self.assertEqual(validate_analytic_request(q)['cuts'][0]['cutDepthMm'],depth)
+
     def test_report_wrong_shape_and_identity(self):
         q=request(export=False);e=expected_analytic_metrics(q);e['valid']=True
         for c in e['cylindricalWalls']:c['axisZ']=1
@@ -112,7 +122,9 @@ class PinnedAnalyticPhysical(unittest.TestCase):
             crossed['profile']['boundary']=[{'id':'edge'+str(i),'kind':'line','start':{'x':p[0],'y':p[1]},'end':{'x':vertices[(i+1)%len(vertices)][0],'y':vertices[(i+1)%len(vertices)][1]}} for i,p in enumerate(vertices)]
             offset=request(NAMES[3]);offset['cuts'][0]['x']=1e-12
             through=request(NAMES[3]);through['cuts'][0]['cutDepthMm']=through['profile']['thickness']
-            for index,q in enumerate((outside,crossed,offset,through)):
+            thin_circle=request();thin_circle['cuts']=[thin_circle['cuts'][0]];thin_circle['cuts'][0]['cutDepthMm']=thin_circle['profile']['thickness']-1e-8
+            thin_rectangle=request();thin_rectangle['cuts']=[thin_rectangle['cuts'][2]];thin_rectangle['cuts'][0]['cutDepthMm']=thin_rectangle['profile']['thickness']-1e-8
+            for index,q in enumerate((outside,crossed,offset,through,thin_circle,thin_rectangle)):
                 # Bypass Python admission to exercise independent C++ geometry gates.
                 wire=folder/('bad'+str(index)+'.txt');report=folder/('bad'+str(index)+'.json');step=folder/('bad'+str(index)+'.step')
                 wire.write_text(canonical_analytic_request(q))

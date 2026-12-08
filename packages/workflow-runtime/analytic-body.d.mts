@@ -18,6 +18,12 @@ export type AnalyticBodyWorkflowResult=
    exactAuthority:false;independentInteroperability:false;note:string};
 export function requestFromRuntimeAnalyticBody(history:UndoHistory,targetBodyId:string,options:{runtime:Pick<WorkflowRuntime,'inspect'>;
   requestId:string;exportStep?:boolean;contract:AnalyticProfileContract}):Occt8AnalyticProfileRequest;
+export function inspectRuntimeAnalyticBody(history:UndoHistory,targetBodyId:string,options:{
+  runtime:Pick<WorkflowRuntime,'inspect'>;contract?:AnalyticProfileContract}):
+  {kind:'ready_for_native';targetBodyId:string;request:Occt8AnalyticProfileRequest;
+    exactAuthority:false;independentInteroperability:false}|
+  {kind:'unresolved';targetBodyId:string;code:string;reason:string;artifact:null;
+    exactAuthority:false;independentInteroperability:false};
 export function createAnalyticBodyWorkflow(options:{runtime:Pick<WorkflowRuntime,'inspect'|'save'>;contract:AnalyticProfileContract;
   runPinnedOcct8AnalyticProfile:(request:Occt8AnalyticProfileRequest,options:{readCurrentRevision:()=>number;stepOutput?:string;
     timeoutMs:number;signal?:AbortSignal})=>Promise<unknown>}):{

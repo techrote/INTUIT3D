@@ -191,6 +191,8 @@ def validate_analytic_request(q):
         fields(c,('featureId','kind','x','y','radius','cutDepthMm') if c.get('kind')=='circle' else ('featureId','kind','x','y','width','depth','cutDepthMm'),'cut')
         identity(c['featureId'],'cut');require(c['featureId'] not in ids,'duplicate semantic ID');ids.add(c['featureId'])
         require(c['kind'] in ('circle','rectangle'),'cut kind');number(c['x'],'cut x');number(c['y'],'cut y');number(c['cutDepthMm'],'cut depth',True);require(c['cutDepthMm']<=p['thickness'],'depth exceeds stock')
+        floor=p['thickness']-c['cutDepthMm']
+        require(floor==0 or floor>=EPS,'blind cut leaves less than 0.000001 mm of material; choose an explicit through cut or a thicker floor')
         if c['kind']=='circle':number(c['radius'],'cut radius',True)
         else:number(c['width'],'cut width',True);number(c['depth'],'cut height',True)
         enclosed=enclosed_profile_void(p,c)

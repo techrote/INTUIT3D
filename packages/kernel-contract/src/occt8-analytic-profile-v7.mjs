@@ -130,6 +130,8 @@ export function parseOcct8AnalyticProfileRequest(value){
  const cuts=q.cuts.map(c=>{
   fields(c,c?.kind==='circle'?['featureId','kind','x','y','radius','cutDepthMm']:['featureId','kind','x','y','width','depth','cutDepthMm'],'cut');
   ident(c.featureId,'cut');if(ids.has(c.featureId))fail('duplicate semantic ID');ids.add(c.featureId);if(!['circle','rectangle'].includes(c.kind))fail('cut kind');num(c.x,'cut x');num(c.y,'cut y');num(c.cutDepthMm,'cut depth',true);if(c.cutDepthMm>p.thickness)fail('cut depth exceeds stock');
+  const floor=p.thickness-c.cutDepthMm;
+  if(floor>0&&floor<EPS)fail('blind cut leaves less than 0.000001 mm of material; choose an explicit through cut or a thicker floor');
   if(c.kind==='circle')num(c.radius,'cut radius',true);else{num(c.width,'cut width',true);num(c.depth,'cut height',true);}
   const enclosed=enclosedProfileVoid(p,c);
   if(!contained(g,c)||all.some(a=>!(enclosed&&a.voidId===enclosed.id)&&!separate(a,c)))fail('cut outside material, touching or overlapping');all.push(c);return {...c};

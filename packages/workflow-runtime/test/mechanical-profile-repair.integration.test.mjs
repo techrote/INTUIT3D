@@ -12,7 +12,7 @@ import {createWorkflowRuntime} from '../index.mjs';
 import {createMechanicalBody,appendMechanicalCut,inspectMechanicalBodies,
   inspectMechanicalProfileRepair,createMechanicalProfileCandidate,repairMechanicalProfile,
   removeMechanicalProfileSource} from '../mechanical-authoring.mjs';
-import {requestFromRuntimeAnalyticBody} from '../analytic-body.mjs';
+import {requestFromRuntimeAnalyticBody,inspectRuntimeAnalyticBody} from '../analytic-body.mjs';
 
 const runtime=createWorkflowRuntime({model,transactions,bindings,dimensions,archive,sketch,discovery});
 const services={runtime};
@@ -166,4 +166,25 @@ test('source removal inspection includes transitive dependent cuts without delet
   assert.ok(model.featuresOf(next.document).some(f=>f.id==='cut.main'));
   assert.ok(model.featuresOf(next.document).some(f=>f.id==='extrude.main'));
   assert.equal(inspectMechanicalBodies(next,services)[0].cuts.length,1);
+});
+
+test('repairing a later native-only cut preserves the earlier pending writer and all tool intent',()=>{
+  let h=start();
+  for(let i=0;i<2;i++)h=appendMechanicalCut(h,{...common(h,'cut.'+i),bodyId:'body.main',
+    afterBodyWriterId:i===0?'extrude.main':'cut.0',sketchFeatureId:'tool.'+i,cutFeatureId:'cut.'+i,
+    shape:{...shape,centerXmm:i===0?-10:10,outerRadiusMm:3},extent:{kind:'through_all'}},services).history;
+  const target={bodyId:'body.main',consumerFeatureId:'cut.1'},review=inspectMechanicalProfileRepair(h,target,services);
+  h=removeMechanicalProfileSource(h,{...common(h,'remove.second.tool'),...target,sourceFence:review.sourceFence,
+    confirmedDependentFeatureIds:review.dependentFeatureIds},services).history;
+  assert.equal(inspectRuntimeAnalyticBody(h,'body.main',{runtime,contract}).kind,'unresolved');
+  h=createMechanicalProfileCandidate(h,{...common(h,'second.tool.replacement'),...target,
+    sketchFeatureId:'replacement.tool',shape:{...shape,centerXmm:10,outerRadiusMm:4}},services).history;
+  const next=repaired(h,'replacement.tool',target).history;
+  assert.equal(runtime.inspect(next).features.find(f=>f.featureId==='cut.1').status,'blocked_dependency');
+  const q=requestFromRuntimeAnalyticBody(next,'body.main',{runtime,contract,requestId:'repaired.late.cut'});
+  assert.equal(q.cuts.length,2);assert.equal(q.cuts[0].radius,3);assert.equal(q.cuts[1].radius,4);
+  assert.deepEqual(model.featuresOf(next.document).find(f=>f.id==='cut.1').dependsOn,['cut.0','replacement.tool']);
+  const readiness=inspectRuntimeAnalyticBody(next,'body.main',{runtime,contract});
+  assert.equal(readiness.kind,'ready_for_native');assert.equal(readiness.exactAuthority,false);
+  assert.equal(readiness.request.exportStep,false);
 });
