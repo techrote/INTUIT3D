@@ -128,9 +128,9 @@
     ]
   },
   "artifact": {
-    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/radius-trap.step",
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/radius-trap.step",
     "bytes": 9379,
-    "sha256": "e6b9b52eec8f538269db503dff8925b14900e92e92411bae7d9968341ef2aaed",
+    "sha256": "3038b8ab91a552ef7916e1e1c626edf530e90dbe54d8bdfecb9a7bcf6b33f955",
     "verification": "occt8_same_engine_step_readback"
   },
   "exactAuthority": false,

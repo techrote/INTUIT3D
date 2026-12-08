@@ -239,6 +239,36 @@ test('imported references cannot forge ownership or omit explicit dependency con
     'a temporarily invalid source must not silently reattest face ancestry');
 });
 
+test('temporary wrong-body claims are part of continuity even when their write target is forged',async()=>{
+  let h=start(),o=await observe(h);
+  h=nameRole(h,inventory(h,o).roles.find(r=>r.reference.provenance.origin==='outer_wall'),o);
+  h=runtime.commit(h,[{eventId:'wrong.claim',type:'feature.create',feature:{id:'cut.wrong',kind:'cut',
+    dependsOn:['extrude.part','source.profile'],writeTargets:['body.other'],payload:{targetBodyId:bodyId,
+      sourceSketchId:'source.profile',units:'mm',frame:'local_xy',extent:{kind:'through_all'}}}}]);
+  assert.equal(refs(h).references[0].status,'pending_model');
+  h=runtime.commit(h,[{eventId:'remove.claim',type:'feature.remove',featureId:'cut.wrong'}]);
+  assert.equal(refs(h,await observe(h)).references[0].status,'requires_reconciliation');
+});
+
+test('retrospective named parameter expressions preserve source roles and expose invalid intervals',async()=>{
+  let h=start(),o=await observe(h);
+  h=nameRole(h,inventory(h,o).roles.find(r=>r.reference.provenance.origin==='outer_wall'),o);
+  h=runtime.commit(h,[{eventId:'parameter.create',type:'feature.create',feature:{id:'parameter.depth',kind:'parameter',
+    dependsOn:[],writeTargets:[],payload:{parameter:{name:'depth',unit:'mm',expression:{op:'literal',value:18,unit:'mm'}}}}}]);
+  h=runtime.editDimensions(h,{format:dimensions.DIMENSION_BATCH_EDIT_FORMAT,version:1,expectedRevision:h.document.revision,
+    admission:'require_admissible',edits:[{eventId:'parameter.bind',featureId:'extrude.part',field:'thicknessMm',
+      binding:{unit:'mm',expression:{op:'ref',featureId:'parameter.depth'}}}]});
+  let current=refs(h,await observe(h)).references[0];assert.equal(current.status,'observed_support');
+  assert.equal(current.currentRole.sourceGeometry.zmax,18);
+  const parameter=model.featuresOf(h.document).find(f=>f.id==='parameter.depth');
+  h=runtime.commit(h,[{eventId:'parameter.invalid',type:'feature.edit',featureId:parameter.id,
+    patch:{payload:{...parameter.payload,parameter:{...parameter.payload.parameter,expression:{op:'literal',value:-2,unit:'mm'}}}}}]);
+  assert.equal(refs(h).references[0].status,'pending_model');
+  h=runtime.undo(h,['parameter.undo']);
+  current=refs(h,await observe(h)).references[0];assert.equal(current.status,'requires_reconciliation');
+  assert.equal(current.currentRole.sourceGeometry.zmax,18);
+});
+
 test('optional pinned native regeneration independently reports source-owned cylinder supports and lost floor',{
   skip:!process.env.INTUIT3D_OCCT8_WORKER,
 },async()=>{

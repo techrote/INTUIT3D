@@ -3,10 +3,10 @@
   "version": 1,
   "workerSha256": "fd9afb79c6f4a33cc249dcdc06a2f3f4c27bffb7799077026fd5c34e17c40b16",
   "nativeSourceCommit": "e7dd08cc97b13091db48b405744f89f6d8c662eb",
-  "testSourceSha256": "1391b36612a9c4f8830aeb00f7d2c9359ecb113301e4659caa869b58ae0e156a",
+  "testSourceSha256": "1bafd5ab3fbaf8b635c53f8c35bf1061f22a46109c01b41708272f766abc4581",
   "sourceSha256": {
     "packages/model/src/analytic-topology-reference.ts": "e2bc45d405baf2dc446a8a68b63b65280d2ef23f88e625e3fff53b786a7ee5e9",
-    "packages/workflow-runtime/mechanical-topology.mjs": "9c65f84f59691fba401458a1d7cb028a96c9a440ecc26529d182c86e5a973ecc",
+    "packages/workflow-runtime/mechanical-topology.mjs": "92231dc26667959921e6e55185fcda0369611ec6e1ad72d84c8c052d90e22700",
     "packages/workflow-runtime/analytic-body.mjs": "d79885a904571972a214bdb0771859dd7be020e5e45ce268a0ba1c91988d267e",
     "packages/workflow-runtime/mechanical-authoring.mjs": "0af02cfc282fb3a2492a6eb02f205690c44597fb066e91dc6dad7d920b883263",
     "packages/kernel-contract/src/occt8-analytic-profile-v7.mjs": "395c50bf6254731c7ce629bbfb7a3d78f49207176e42c4d160402a27d4e67b7c"
@@ -16,7 +16,7 @@
       "label": "annulus",
       "revision": 2,
       "archiveSha256": "9a0c69af1d63663a12433af656f8b7dfab11dcea61582fc2e0144376c871284c",
-      "stepSha256": "24e90af43db75a163ead5e2e4c221168af223f169bd3eaaf9fbde0777d4287c5",
+      "stepSha256": "ac8cd186df0629a722e6cbdeb5c23fbd5fe8e1a4b7294b73ea71f3d9efff2593",
       "volumeMm3": 38000.70473782214,
       "faceCount": 4,
       "actualCylindricalWalls": [
@@ -156,7 +156,7 @@
       "label": "radius-trap",
       "revision": 4,
       "archiveSha256": "f0361d10bd4c385c5ab11daf7299f3aecebad8a38d2b8279683e101df85fc992",
-      "stepSha256": "e6b9b52eec8f538269db503dff8925b14900e92e92411bae7d9968341ef2aaed",
+      "stepSha256": "3038b8ab91a552ef7916e1e1c626edf530e90dbe54d8bdfecb9a7bcf6b33f955",
       "volumeMm3": 16336.281798666907,
       "faceCount": 4,
       "actualCylindricalWalls": [
@@ -301,7 +301,7 @@
       "label": "thickness",
       "revision": 5,
       "archiveSha256": "adad57d65799c4057d5012b8e653edf31e52e04cd4f400d97748cb30e38e108e",
-      "stepSha256": "28a856c1259fe5d67f283cc4b1a45ef8e7558cdbecb939842360d889db554f11",
+      "stepSha256": "445057cc586e5cfca9dff69401aca192cb48d23d029dcde9bfc3a1e05fb618f7",
       "volumeMm3": 24504.42269800035,
       "faceCount": 4,
       "actualCylindricalWalls": [
@@ -446,7 +446,7 @@
       "label": "counterbore-before",
       "revision": 2,
       "archiveSha256": "1317fed00c3d4fbb23825c1b0f7a14202ccbbd4e0373c36e68acb21f99962c5f",
-      "stepSha256": "2b5e13f8994ffa21eb81006b5081c78af8ca1e01221074348df6623c1e7db14c",
+      "stepSha256": "8b9cfae9eb3ef11e4086af11823aeb54731de477bcd9bc1553546c224b2451d0",
       "volumeMm3": 42021.94333441707,
       "faceCount": 4,
       "actualCylindricalWalls": [
@@ -586,7 +586,7 @@
       "label": "counterbore-after",
       "revision": 6,
       "archiveSha256": "aa4705d9fa61fd6f8774a1c227e99b708460a43294d13feda4c4ad5a7e5e2030",
-      "stepSha256": "ff60bc046a8bd387318b4b859d1b291f063ec94a909a770a26afa1353b830f5d",
+      "stepSha256": "950590b70546568072126e9650fb88665a62489a3806cb15f20aa14fb2245da2",
       "volumeMm3": 37121.05879481699,
       "faceCount": 6,
       "actualCylindricalWalls": [
@@ -796,7 +796,7 @@
       "label": "blind-pocket",
       "revision": 4,
       "archiveSha256": "d07753bed0002808ac3fdeaf26cd2024bd783ad9a1fd177fe475e97d06584f80",
-      "stepSha256": "b5c9d71fb98657e375bb863f2d172ec0876f62243c12e502d4d79d59deeea877",
+      "stepSha256": "27dfea13bfd56c4d1d15d6741fc517b423a247d59aec69699617f0353b4f451d",
       "volumeMm3": 44032.562632714544,
       "faceCount": 5,
       "actualCylindricalWalls": [
@@ -947,7 +947,7 @@
       "label": "through-pocket",
       "revision": 7,
       "archiveSha256": "337f87933602c521bcfbcfbfb39d44994cc8695a70f19f530c974d6c58432ba1",
-      "stepSha256": "9941c4ead622ab689170b305034cb5d3b3518d8a6dc39a437ecb219bed8fa943",
+      "stepSha256": "a80adeb0eaaf8c8355fbb65691c2c129ca48f9cc842e188a3c240e38f25b4b10",
       "volumeMm3": 42021.94333441708,
       "faceCount": 4,
       "actualCylindricalWalls": [
@@ -1077,7 +1077,7 @@
       "label": "undo-through",
       "revision": 9,
       "archiveSha256": "151d3228e2ecc72b2f3255b3891b388336a70498054369f9f4405bbf6f7dee6a",
-      "stepSha256": "b5c9d71fb98657e375bb863f2d172ec0876f62243c12e502d4d79d59deeea877",
+      "stepSha256": "27dfea13bfd56c4d1d15d6741fc517b423a247d59aec69699617f0353b4f451d",
       "volumeMm3": 44032.562632714544,
       "faceCount": 5,
       "actualCylindricalWalls": [
@@ -1233,7 +1233,7 @@
       "label": "repaired-floor",
       "revision": 10,
       "archiveSha256": "c492b8d593eee38ce04786b113a9d9531a63e5f5192125be25666da08d0c8a4b",
-      "stepSha256": "b5c9d71fb98657e375bb863f2d172ec0876f62243c12e502d4d79d59deeea877",
+      "stepSha256": "1bc80a37c9a8107da4bd23ed261b5fbc0b1f1236f24030bb1c700a38990efeff",
       "volumeMm3": 44032.562632714544,
       "faceCount": 5,
       "actualCylindricalWalls": [

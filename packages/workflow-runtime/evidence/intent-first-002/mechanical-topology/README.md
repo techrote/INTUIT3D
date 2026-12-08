@@ -45,13 +45,18 @@ sources, test source and executable. Native source is
 | Undo through-all | Geometry returns, but the floor reference requires reconciliation because the source role disappeared during history. |
 | Explicit floor repair | One undoable transaction rebinds the intended floor role. It remains `pending_native`, since native plane identity is not reported. |
 
-Ten semantic/runtime tests and two MODEL parser tests cover old-signature traps,
+Twelve semantic/runtime tests and two MODEL parser tests cover old-signature traps,
 source replacement, ambiguity, stale/forged observations, explicit dependency
 contracts, independent body changes, timeline reordering, source break/undo,
 repair undo/redo and archive reopening. Four-quarter arcs on the same circle
 remain refused by existing SKETCH and v7 profile admission. Split/merge matching
 uses explicitly synthetic signatures to exercise the shared matcher; this is
 not evidence that coincident-arc geometry or native face splitting is supported.
+
+The additional adversarial histories include a temporarily forged cut claiming
+one body while writing another, and a retrospective named depth parameter that
+passes through an invalid negative value. Deleting the bad cut or undoing the
+bad parameter value does not erase that unproven source interval.
 
 This campaign does not independently re-import STEP with a non-OCCT engine.
 Same-engine source/readback evidence is kept separate from the parent mission's
@@ -82,12 +87,39 @@ No command accepts a native face index. Repair also requires the unchanged
 original reference. Both commands return the existing `MechanicalAuthoringResult`
 shape, suitable for one `session.applyEdit(...)` undo transaction.
 
+These references are semantic bookmarks and explicit repair intent. They do
+not yet attach a sketch plane, chamfer or fillet to a qualified native face or
+edge. Consumers must keep that modelling boundary visible.
+
 The resulting feature has kind `topology_reference`, no body writes, and explicit
 dependencies on its producer and source sketch. Its payload uses the strict
 MODEL parser `@intuit3d/model/analytic-topology-reference/v1`. Archive consumers
 must permit broken references to remain present for repair; they must not
 silently bind them to similar sources. The workbench consumer is an integration
 boundary until explicitly connected and browser-qualified.
+
+## Measured continuity inspection
+
+The first implementation re-evaluated each historical source for every named
+role. The benchmark reproduced 137 RUNTIME inspections for eight references
+after sixteen relevant depth edits. The revised inspector shares exact journal
+prefix results **within one call**; the map is discarded afterwards. It retains
+the same source checks and the 256 relevant-change refusal bound, without a
+persistent geometry or semantic cache.
+
+| Workload | Baseline median | Shared-prefix median | RUNTIME calls |
+| --- | ---: | ---: | ---: |
+| One body, eight references, sixteen depth edits | 290.03 ms | 50.75 ms | 137 → 24 |
+| Eight bodies, eight references, sixteen selected-body edits plus thirty-two independent edits | 598.36 ms | 112.51 ms | 137 → 25 |
+
+Both runs used one warm-up and five measured samples. Semantic result digests,
+journal sizes and archive sizes match. `performance-baseline.json` and
+`performance-shared-prefix.json` record exact implementation/benchmark hashes
+and the individual runtime call counts. The shared mission executor was not
+isolated, so the timings are measured observations, not hardware guarantees or
+native/kernel/viewport claims. The deterministic reduction in repeated calls
+does not rely on timing. Fresh native execution after the change repeated all
+nine exports successfully; the manifest identifies that implementation source.
 
 Reproduce the native test with an existing qualified worker and a **new** output
 directory (the provider deliberately refuses overwriting an existing STEP):

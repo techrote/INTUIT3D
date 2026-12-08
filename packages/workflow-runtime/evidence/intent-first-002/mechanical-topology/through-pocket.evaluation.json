@@ -130,9 +130,9 @@
     ]
   },
   "artifact": {
-    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/through-pocket.step",
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/through-pocket.step",
     "bytes": 9416,
-    "sha256": "9941c4ead622ab689170b305034cb5d3b3518d8a6dc39a437ecb219bed8fa943",
+    "sha256": "a80adeb0eaaf8c8355fbb65691c2c129ca48f9cc842e188a3c240e38f25b4b10",
     "verification": "occt8_same_engine_step_readback"
   },
   "exactAuthority": false,

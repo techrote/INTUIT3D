@@ -130,9 +130,9 @@
     ]
   },
   "artifact": {
-    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/undo-through.step",
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/undo-through.step",
     "bytes": 9605,
-    "sha256": "b5c9d71fb98657e375bb863f2d172ec0876f62243c12e502d4d79d59deeea877",
+    "sha256": "27dfea13bfd56c4d1d15d6741fc517b423a247d59aec69699617f0353b4f451d",
     "verification": "occt8_same_engine_step_readback"
   },
   "exactAuthority": false,

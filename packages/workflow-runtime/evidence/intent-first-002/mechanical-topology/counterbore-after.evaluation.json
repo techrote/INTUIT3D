@@ -154,9 +154,9 @@
     ]
   },
   "artifact": {
-    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/counterbore-after.step",
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/counterbore-after.step",
     "bytes": 13820,
-    "sha256": "ff60bc046a8bd387318b4b859d1b291f063ec94a909a770a26afa1353b830f5d",
+    "sha256": "950590b70546568072126e9650fb88665a62489a3806cb15f20aa14fb2245da2",
     "verification": "occt8_same_engine_step_readback"
   },
   "exactAuthority": false,

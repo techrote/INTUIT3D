@@ -128,9 +128,9 @@
     ]
   },
   "artifact": {
-    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/annulus.step",
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/annulus.step",
     "bytes": 9385,
-    "sha256": "24e90af43db75a163ead5e2e4c221168af223f169bd3eaaf9fbde0777d4287c5",
+    "sha256": "ac8cd186df0629a722e6cbdeb5c23fbd5fe8e1a4b7294b73ea71f3d9efff2593",
     "verification": "occt8_same_engine_step_readback"
   },
   "exactAuthority": false,

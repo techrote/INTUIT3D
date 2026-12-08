@@ -130,9 +130,9 @@
     ]
   },
   "artifact": {
-    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/repaired-floor.step",
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/repaired-floor.step",
     "bytes": 9605,
-    "sha256": "b5c9d71fb98657e375bb863f2d172ec0876f62243c12e502d4d79d59deeea877",
+    "sha256": "1bc80a37c9a8107da4bd23ed261b5fbc0b1f1236f24030bb1c700a38990efeff",
     "verification": "occt8_same_engine_step_readback"
   },
   "exactAuthority": false,

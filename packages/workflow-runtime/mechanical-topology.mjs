@@ -223,7 +223,7 @@ function relevantFeatureIds(doc,bodyId){
     if(event.type==='feature.create'){f=event.feature;snapshots.set(f.id,f);}
     else if(event.type==='feature.edit'){f={...snapshots.get(event.featureId),...event.patch};snapshots.set(event.featureId,f);}
     if(!f)continue;
-    if(f.writeTargets.includes(bodyId))roots.add(f.id);
+    if(f.writeTargets.includes(bodyId)||(f.kind==='cut'&&f.payload.targetBodyId===bodyId))roots.add(f.id);
     if(!edges.has(f.id))edges.set(f.id,new Set());
     for(const dep of [...f.dependsOn,...(typeof f.payload.sourceSketchId==='string'?[f.payload.sourceSketchId]:[])])edges.get(f.id).add(dep);
   }
@@ -231,20 +231,20 @@ function relevantFeatureIds(doc,bodyId){
   while(pending.length){const id=pending.pop();if(found.has(id))continue;found.add(id);pending.push(...(edges.get(id)??[]));}
   return found;
 }
-function continuity(history,reference,runtime){
+function continuity(history,reference,context){
   const doc=history.document;
   if(reference.projectId!==doc.projectId||reference.atRevision>doc.revision)return {kind:'invalid',diagnostics:['Reference project or source revision is invalid.']};
   let source;
-  try{source=sourceRoles(historyAt(doc,reference.atRevision),reference.bodyId,runtime).roles.find(r=>r.key===roleKey(reference));}
+  try{source=context.rolesAt(reference.atRevision).find(r=>r.key===roleKey(reference));}
   catch(error){return {kind:'invalid',diagnostics:['Original source role cannot be reconstructed: '+errorText(error)]};}
   if(!source||!sameProvenance(source.reference,reference))return {kind:'invalid',diagnostics:['Reference was never authored by its claimed source feature/profile.']};
-  const watched=relevantFeatureIds(doc,reference.bodyId);let checks=0;
+  const watched=context.watched;let checks=0;
   for(let i=reference.atRevision;i<doc.journal.length;i++){
     const event=doc.journal[i],id=event.type==='feature.create'?event.feature.id:event.featureId;
     if(event.type==='feature.move'||!watched.has(id))continue;
     if(++checks>256)return {kind:'unproven',diagnostics:['More than 256 relevant intermediate changes require an explicit fresh reference choice.']};
     try{
-      const role=sourceRoles(historyAt(doc,i+1),reference.bodyId,runtime).roles.find(r=>r.key===roleKey(reference));
+      const role=context.rolesAt(i+1).find(r=>r.key===roleKey(reference));
       if(!role||!sameProvenance(role.reference,reference))return {kind:'interrupted',diagnostics:[
         'Source role was removed or reassigned at revision '+(i+1)+' ('+event.eventId+'); later resemblance does not restore identity.']};
     }catch(error){return {kind:'unproven',diagnostics:['Source continuity was unavailable at revision '+(i+1)+': '+errorText(error)]};}
@@ -254,13 +254,23 @@ function continuity(history,reference,runtime){
 
 export function inspectMechanicalTopologyReferences(history,bodyId,services={}){
   const inventory=inspectMechanicalTopologyRoles(history,bodyId,services),rows=[];
+  // Per-call sharing only: references to the same body inspect the same exact
+  // journal prefixes once. Nothing survives the call or bypasses source fences.
+  const snapshots=new Map(),context={watched:relevantFeatureIds(history.document,bodyId),rolesAt(revision){
+    if(!snapshots.has(revision)){
+      try{snapshots.set(revision,{roles:sourceRoles(historyAt(history.document,revision),bodyId,services.runtime).roles});}
+      catch(error){snapshots.set(revision,{error});}
+    }
+    const found=snapshots.get(revision);if(found.error)throw found.error;return found.roles;
+  }};
+  if(inventory.kind==='inspected')snapshots.set(history.document.revision,{roles:inventory.roles});
   for(const feature of referenceFeatures(history,bodyId)){
     let reference;
     try{reference=parseAnalyticTopologyReference(feature.payload.topologyReference);}
     catch(error){rows.push({featureId:feature.id,name:feature.payload.name??feature.id,status:'invalid_reference',reference:null,
       candidates:[],diagnostics:[errorText(error)]});continue;}
     const current=inventory.roles.find(r=>r.key===roleKey(reference)&&sameProvenance(r.reference,reference));
-    const trace=continuity(history,reference,services.runtime),required=dependencies(reference);
+    const trace=continuity(history,reference,context),required=dependencies(reference);
     let status,diagnostics=[];
     if(feature.writeTargets.length!==0||!required.every(id=>feature.dependsOn.includes(id))){
       status='invalid_reference';diagnostics=['Reference must explicitly depend on its source feature and profile without writing a body.'];
