@@ -1,0 +1,49 @@
+/** Actual public browser/host contract: semantic creation, edit, map and body custody. */
+import type {UndoHistory} from '@intuit3d/model/transactions';
+import type {WorkflowRuntime} from '../index.mjs';
+import {createMechanicalBody,editMechanicalBody,appendMechanicalCut,editMechanicalCut,
+  inspectMechanicalBodies,type MechanicalShape} from '../mechanical-authoring.mjs';
+import {requestFromRuntimeAnalyticBody,createAnalyticBodyWorkflow} from '../analytic-body.mjs';
+import * as contract from '@intuit3d/kernel-contract/occt8-analytic-profile-v7';
+import {runPinnedOcct8AnalyticProfile} from '@intuit3d/kernel-contract/local-occt8-analytic-profile-provider';
+import {createLivePlateSession} from '../live-plate-session.mjs';
+
+declare const runtime:WorkflowRuntime;
+declare let history:UndoHistory;
+const shape:MechanicalShape={kind:'annulus',centerXmm:0,centerYmm:0,outerRadiusMm:30,innerRadiusMm:12};
+const common={projectId:history.document.projectId,expectedRevision:history.document.revision,eventPrefix:'type.create'};
+const body=createMechanicalBody(history,{...common,sketchFeatureId:'source',extrudeFeatureId:'extrude',
+  bodyId:'body',name:'Shaft collar',shape,depthMm:12},{runtime});
+const rows=inspectMechanicalBodies(body.history,{runtime});
+const row=rows[0];
+if(row.shape&&row.sketchSignature&&row.depthMm!==null){
+  const changed=editMechanicalBody(body.history,{...common,bodyId:row.bodyId,
+    expectedSketchSignature:row.sketchSignature,shape:row.shape,depthMm:14},{runtime});
+  const authority:false=changed.exactAuthority;
+  void authority;
+}
+const cut=appendMechanicalCut(history,{...common,bodyId:'body',afterBodyWriterId:'extrude',
+  sketchFeatureId:'cut.source',cutFeatureId:'cut',shape:{kind:'circle',centerXmm:20,centerYmm:0,outerRadiusMm:2},
+  extent:{kind:'blind',depthMm:4}},{runtime});
+editMechanicalCut(cut.history,{...common,bodyId:'body',cutFeatureId:'cut',expectedSketchSignature:'source',
+  shape:{kind:'circle',centerXmm:20,centerYmm:0,outerRadiusMm:3},extent:{kind:'through_all'}},{runtime});
+const request=requestFromRuntimeAnalyticBody(history,'body',{runtime,contract,requestId:'type.native'});
+const volume:number=contract.expectedOcct8AnalyticProfileMetrics(request).volumeMm3;
+const workflow=createAnalyticBodyWorkflow({runtime,contract,runPinnedOcct8AnalyticProfile:(q,options)=>
+  runPinnedOcct8AnalyticProfile(q,{...options,workerExecutable:'/trusted/worker'})});
+workflow.evaluate(history,{targetBodyId:'body',requestId:'type.workflow',readCurrentHistory:()=>history});
+const session=createLivePlateSession({runtime,readCurrentHistory:()=>history,publishHistory:h=>{history=h;}});
+session.applyEdit(h=>createMechanicalBody(h,{...common,sketchFeatureId:'next.source',extrudeFeatureId:'next.extrude',
+  bodyId:'next.body',name:'Next',shape,depthMm:12},{runtime}));
+async function selectedBodyExport(){
+  const result=await session.evaluate({url:'http://127.0.0.1:3456',token:'0'.repeat(64),
+    targetBodyId:'body',requestId:'type.session',requiredBackend:'OCCT-cxx-8.0.1'});
+  if(result.kind==='experimental_body_evaluated'){
+    const selected:string=result.result.selection.targetBodyId;
+    const omitted:readonly string[]=result.result.selection.excludedBodyIds;
+    const bytes:Uint8Array|undefined=session.currentStep({targetBodyId:selected})?.bytes;
+    const receipt=session.captureCurrentStepEvidence({targetBodyId:selected});
+    void [omitted,bytes,receipt];
+  }
+}
+void [volume,selectedBodyExport];

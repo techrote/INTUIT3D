@@ -25,7 +25,7 @@ export interface VerifiedLocalStep {
   sha256:string;
   verification:'same_engine_step_readback'|'occt8_part21_plate_subset'|'occt8_same_engine_step_readback';
 }
-export type LocalPlateClientResult =
+export type LegacyLocalPlateClientResult =
   | Readonly<{kind:'unresolved';code:string;reason:string;artifact:null;
       /** Features omitted by a plate-v1 one-body request; no STEP was made. */
       unsupportedFeatureIds?:readonly string[];
@@ -39,7 +39,9 @@ export type LocalAnalyticBodyClientResult=
   Readonly<{kind:'experimental_body_evaluated';source:{projectId:string;revision:number;archiveSha256:string};
     result:Extract<AnalyticBodyWorkflowResult,{kind:'experimental_body_evaluated'}>;step:VerifiedLocalStep|null;
     exactAuthority:false;independentInteroperability:false;note:string}>;
-export type LocalNativeClientResult=LocalPlateClientResult|LocalAnalyticBodyClientResult;
+/** Additive native routes share the original client entry point. Narrow by kind. */
+export type LocalPlateClientResult=LegacyLocalPlateClientResult|LocalAnalyticBodyClientResult;
+export type LocalNativeClientResult=LocalPlateClientResult;
 export declare function decodeVerifiedLocalStep(step:unknown):Promise<VerifiedLocalStep>;
 /**
  * Browser-safe live-revision-fenced experimental plate evaluation.
