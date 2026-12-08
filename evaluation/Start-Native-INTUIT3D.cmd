@@ -9,7 +9,7 @@ echo  Pair using the local URL and private session token shown below.
 echo.
 if not exist "runtime\node\node.exe" (
   echo The portable runtime is missing. Extract the entire ZIP and retry.
-  pause
+  if /I not "%~1"=="--smoke" pause
   exit /b 1
 )
 "runtime\node\node.exe" "evaluation\launch-native.mjs" %*
@@ -17,6 +17,6 @@ set "intuit_status=%ERRORLEVEL%"
 if not "%intuit_status%"=="0" (
   echo Native launch failed. Retain this message and read START-HERE.md.
   echo Keep the pairing token private.
-  pause
+  if /I not "%~1"=="--smoke" pause
 )
 exit /b %intuit_status%

@@ -16,6 +16,10 @@
       "types": "./src/topology.ts",
       "default": "./src/topology.ts"
     },
+    "./analytic-topology-reference/v1": {
+      "types": "./src/analytic-topology-reference.ts",
+      "default": "./src/analytic-topology-reference.ts"
+    },
     "./incremental": {
       "types": "./src/incremental.ts",
       "default": "./src/incremental.ts"

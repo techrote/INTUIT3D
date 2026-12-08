@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {promises as fs} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join, resolve} from 'node:path';
+import {dirname, join, resolve, isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assessPlateResponse, KernelContractError, parsePlateRequest} from './plate-v1.mjs';
 import {assessOcct8PlateResponse} from './occt8-v1.mjs';
@@ -29,6 +29,24 @@ const MAX_STEP_BYTES = 32 * 1024 * 1024;
 function unresolved(request, code, reason) {
   return {kind:'unresolved', code, requestId:request.requestId,
     featureId:request.featureId, revision:request.revision, artifact:null, ...(reason ? {reason} : {})};
+}
+
+async function samePrivateArtifact(reported, expected) {
+  // Python resolves real filesystem aliases (including Windows short names),
+  // while path.resolve only rewrites a string. Require the same existing file;
+  // never admit a basename, case-folded guess, or equal-byte substitute.
+  if (typeof reported !== 'string' || !isAbsolute(reported)) return false;
+  try {
+    const [reportedPath, expectedPath] = await Promise.all([
+      fs.realpath(reported), fs.realpath(expected),
+    ]);
+    if (reportedPath !== expectedPath) return false;
+    const [actual, staged] = await Promise.all([
+      fs.stat(reported, {bigint:true}), fs.stat(expected, {bigint:true}),
+    ]);
+    return actual.isFile() && staged.isFile() &&
+      actual.dev === staged.dev && actual.ino === staged.ino;
+  } catch { return false; }
 }
 function revisionOf(readCurrentRevision) {
   const revision = readCurrentRevision();
@@ -283,7 +301,7 @@ async function runLocalPlate(requestInput, {
     const observed = {source:structuredClone(raw.source),
       stepReadback:raw.stepReadback === null ? null : structuredClone(raw.stepReadback)};
     if (!request.exportStep) return {...assessment, observed, artifact:null};
-    if (resolve(raw.stepPath || '') !== resolve(privateStep))
+    if (!await samePrivateArtifact(raw.stepPath, privateStep))
       return unresolved(request, 'requires_reconciliation', 'native_step_path_mismatch');
 
     // Copy authenticated same-engine artifact into same-filesystem staging,

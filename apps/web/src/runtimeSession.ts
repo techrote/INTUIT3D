@@ -21,6 +21,7 @@ import {
 } from '@intuit3d/model/parameter-sheet-resolution';
 import * as dimensions from '@intuit3d/model/dimension-batch-edit';
 import * as archive from '@intuit3d/model/archive';
+import {parseAnalyticTopologyReference} from '@intuit3d/model/analytic-topology-reference/v1';
 import { moveHistoryFeature } from '@intuit3d/model/history-move';
 import * as lifecycle from '@intuit3d/model/feature-lifecycle';
 import { commitUndoableParameterFreeze, previewParameterFreeze } from '@intuit3d/model/parameter-freeze';
@@ -847,6 +848,17 @@ export function reopenModelSession(text: string): ModelSession {
     if(['sketch.plate','plate','cut'].includes(id))return true;
     const f=living.get(id);
     if(f?.kind==='parameter')return true;
+    if(f?.kind==='topology_reference'){
+      // Preserve semantic bookmarks and broken references without importing
+      // provider enumeration, derived signatures or any geometry authority.
+      try{
+        const reference=parseAnalyticTopologyReference(f.payload.topologyReference);
+        return reference.projectId===h.document.projectId&&reference.atRevision<=h.document.revision&&
+          f.writeTargets.length===0&&f.dependsOn.includes(reference.anchor.featureId)&&
+          f.dependsOn.includes(reference.provenance.sourceSketchId)&&
+          typeof f.payload.name==='string'&&f.payload.name.trim().length>0&&f.payload.name.length<=100;
+      }catch{return false;}
+    }
     if(f&&(mechanicalConsumers.has(f.id)||(f.kind==='sketch'&&mechanicalSources.has(f.id))||mechanicalSketch(f)))return true;
     // The Workbench accepts only FEATUREOPS-authored local_xy profile solids
     // anchored to its one source sketch. RUNTIME still validates the journal
@@ -870,7 +882,7 @@ export function reopenModelSession(text: string): ModelSession {
     return false;
   };
   if(rows.some(t=>t.active&&!supported(t.featureId)))
-    throw Error('Archive contains operations outside the supported sketch, mechanical-body, cut and parameter workbench.');
+    throw Error('Archive contains operations outside the supported sketch, mechanical-body, cut, parameter and semantic-reference workbench.');
   // No legacy fixture is synthesized for a mechanical archive. The legacy
   // inspectors project an empty inventory when sketch.plate is absent; any
   // actual legacy source retains its existing validation and edit contracts.

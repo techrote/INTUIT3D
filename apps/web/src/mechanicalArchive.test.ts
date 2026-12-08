@@ -8,6 +8,8 @@ import {
   inspectMechanicalProfileRepair,removeMechanicalProfileSource,
   createMechanicalProfileCandidate,repairMechanicalProfile,inspectMechanicalBodyNativeReadiness,
 } from '@intuit3d/workflow-runtime/mechanical-authoring/v1';
+import {inspectMechanicalTopologyRoles,createMechanicalTopologyReference,inspectMechanicalTopologyReferences}
+  from '@intuit3d/workflow-runtime/mechanical-topology/v1';
 import {
   runtime,reopenModelSession,serializeModelSession,modelHoleValues,modelSketchHasPlateDimensions,
   modelSketchIsEmpty,undoModelSession,redoModelSession,type ModelSession,
@@ -72,4 +74,26 @@ test('mechanical archive admission still refuses unrelated unsupported operation
     id:'unknown.mesh',kind:'mesh.import',dependsOn:[],writeTargets:['body.mesh'],payload:{vertices:[0,0,0]}}}]);
   assert.throws(()=>reopenModelSession(serializeModelSession(h)),/outside the supported/);
   assert.throws(()=>reopenModelSession(JSON.stringify({name:'display mesh',vertices:[0,0,0]})));
+});
+
+test('workbench reopening preserves a source-owned topology bookmark through a deliberately broken dependency',()=>{
+  let h=collar();
+  const inventory=inspectMechanicalTopologyRoles(h,subject.bodyId,{runtime});
+  const chosen=inventory.roles.find(r=>r.reference.provenance.origin==='outer_wall')!;
+  h=createMechanicalTopologyReference(h,{projectId:h.document.projectId,expectedRevision:h.document.revision,
+    expectedArchive:runtime.save(h),eventId:'bookmark.create',bodyId:subject.bodyId,
+    referenceFeatureId:'reference.outer',name:'Outer collar wall',selectedRoleKey:chosen.key,
+    admission:'permit_source_role'},{runtime}).history;
+  let reopened=reopenModelSession(serializeModelSession(h));
+  assert.equal(inspectMechanicalTopologyReferences(reopened,subject.bodyId,{runtime}).references[0].status,'pending_native');
+  const repair=inspectMechanicalProfileRepair(h,subject,{runtime});
+  h=removeMechanicalProfileSource(h,{...common(h,'break.bookmark'),...subject,sourceFence:repair.sourceFence,
+    confirmedDependentFeatureIds:repair.dependentFeatureIds},{runtime}).history;
+  reopened=reopenModelSession(serializeModelSession(h));
+  assert.equal(inspectMechanicalTopologyReferences(reopened,subject.bodyId,{runtime}).references[0].status,'pending_model');
+  assert.deepEqual(model.featuresOf(reopened.document).find(f=>f.id==='reference.outer')!.payload,
+    model.featuresOf(h.document).find(f=>f.id==='reference.outer')!.payload);
+  const forged=runtime.commit(reopened,[{eventId:'bookmark.forged-write',type:'feature.edit',featureId:'reference.outer',
+    patch:{writeTargets:[subject.bodyId]}}]);
+  assert.throws(()=>reopenModelSession(serializeModelSession(forged)),/outside the supported/);
 });

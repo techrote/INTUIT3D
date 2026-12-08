@@ -8,6 +8,8 @@ import {requestFromRuntimeAnalyticBody,createAnalyticBodyWorkflow} from '../anal
 import * as contract from '@intuit3d/kernel-contract/occt8-analytic-profile-v7';
 import {runPinnedOcct8AnalyticProfile} from '@intuit3d/kernel-contract/local-occt8-analytic-profile-provider';
 import {createLivePlateSession} from '../live-plate-session.mjs';
+import {createMechanicalTopologyObservation,inspectMechanicalTopologyRoles,inspectMechanicalTopologyReferences,
+  createMechanicalTopologyReference,repairMechanicalTopologyReference,matchCylindricalSupports} from '../mechanical-topology.mjs';
 
 declare const runtime:WorkflowRuntime;
 declare let history:UndoHistory;
@@ -44,6 +46,23 @@ async function selectedBodyExport(){
     const omitted:readonly string[]=result.result.selection.excludedBodyIds;
     const bytes:Uint8Array|undefined=session.currentStep({targetBodyId:selected})?.bytes;
     const receipt=session.captureCurrentStepEvidence({targetBodyId:selected});
+    const observation=await createMechanicalTopologyObservation(history,result,{runtime});
+    const topology=inspectMechanicalTopologyRoles(history,selected,{runtime,observation});
+    const chosen=topology.roles.find(r=>r.status==='observed_support');
+    if(chosen){
+      const command={projectId:history.document.projectId,expectedRevision:history.document.revision,
+        expectedArchive:runtime.save(history),eventId:'type.name.wall',bodyId:selected,referenceFeatureId:'named.wall',
+        selectedRoleKey:chosen.key,expectedObservationSha256:observation.observationSha256,
+        admission:'require_observed_support' as const};
+      createMechanicalTopologyReference(history,{...command,name:'Outer wall'},{runtime,observation});
+      const inspected=inspectMechanicalTopologyReferences(history,selected,{runtime,observation});
+      const broken=inspected.references.find(r=>r.status==='deleted');
+      if(broken?.reference)repairMechanicalTopologyReference(history,{...command,
+        expectedOriginalReference:broken.reference},{runtime,observation});
+      const actualFaceIdentity:false=chosen.completeFaceIdentity;
+      const matches=matchCylindricalSupports(topology.roles,observation.cylindricalWalls);
+      void [matches,actualFaceIdentity];
+    }
     void [omitted,bytes,receipt];
   }
 }

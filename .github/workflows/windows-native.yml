@@ -62,6 +62,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Locked source install failed' }
           npm run build --workspace @intuit3d/web
           if ($LASTEXITCODE -ne 0) { throw 'Integrated browser build failed' }
+      - name: Actual Windows staged STEP path aliases and distinct-file negative control
+        shell: pwsh
+        run: |
+          $env:INTUIT3D_OCCT8_WORKER = Join-Path $env:RUNNER_TEMP 'native-evidence/qualification/native-runtime/bin/intuit3d_occt8_plate.exe'
+          $env:INTUIT3D_NATIVE_PATH_EVIDENCE = Join-Path $env:RUNNER_TEMP 'native-evidence/path-custody'
+          node --test --test-concurrency=1 packages/kernel-contract/test/local-native-artifact-paths.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows native path identity regression failed' }
       - name: Stage genuine native runtime and self-contained Windows Node and Python
         shell: pwsh
         run: |
@@ -103,14 +110,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $zip = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/native-release" -Filter '*.zip')
           if ($zip.Count -ne 1) { throw 'Expected exactly one original portable ZIP' }
-          $extracted = Join-Path $env:RUNNER_TEMP 'INTUIT3D-Native-Extracted'
+          $extracted = Join-Path $env:RUNNER_TEMP 'INTUIT3D Native Extracted'
           Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath $extracted
           Push-Location $extracted
           try {
             & '.\runtime\node\node.exe' evaluation/pack.mjs verify .
             if ($LASTEXITCODE -ne 0) { throw 'Extracted native package inventory failed' }
-            & '.\runtime\node\node.exe' evaluation/launch-native.mjs --smoke
-            if ($LASTEXITCODE -ne 0) { throw 'Actual bundled runtime/loopback startup failed' }
+            & '.\Start INTUIT3D.cmd' --smoke
+            if ($LASTEXITCODE -ne 0) { throw 'Actual double-click command first startup failed' }
+            & '.\Start INTUIT3D.cmd' --smoke
+            if ($LASTEXITCODE -ne 0) { throw 'Actual double-click command repeated startup failed' }
             & '.\runtime\node\node.exe' tooling/mechanical-catalogue.mjs --verify Mechanical-Projects
             if ($LASTEXITCODE -ne 0) { throw 'Extracted semantic archive reconstruction failed' }
             & '.\runtime\node\node.exe' evaluation/qualify-native-package.mjs "$env:RUNNER_TEMP/native-evidence/extracted-mechanical"
@@ -118,7 +127,7 @@ jobs:
           } finally { Pop-Location }
       - name: Real Windows Chrome mechanical authoring and downloaded pinned STEP on extracted package
         shell: pwsh
-        working-directory: ${{ runner.temp }}/INTUIT3D-Native-Extracted
+        working-directory: ${{ runner.temp }}/INTUIT3D Native Extracted
         run: |
           & '.\runtime\node\node.exe' evaluation/run-native-browser.mjs "$env:RUNNER_TEMP/native-evidence/extracted-browser"
           if ($LASTEXITCODE -ne 0) { throw 'Extracted native Windows browser qualification failed' }

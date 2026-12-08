@@ -7,7 +7,11 @@ on:
       - 'tooling/cad-specimen-catalogue.mjs'
       - 'tooling/cad-specimens.mjs'
       - 'tooling/mechanical-*.mjs'
+      - 'tooling/verify-mechanical-browser-step.mjs'
+      - 'apps/web/**'
       - 'native/**'
+      - 'packages/model/**'
+      - 'packages/sketch/**'
       - 'packages/workflow-runtime/**'
       - 'packages/kernel-contract/**'
       - 'conformance/external-cad/anvil_step_probe.rs'
@@ -136,6 +140,26 @@ jobs:
           export INTUIT3D_OCCT8_BUILD_EVIDENCE="$RUNNER_TEMP/cad-evidence/analytic-provider/qualification.json"
           node tooling/mechanical-catalogue.mjs --native "$RUNNER_TEMP/cad-evidence/mechanical" \
             2>&1 | tee "$RUNNER_TEMP/cad-evidence/mechanical.log"
+      - name: Ordinary multi-body mechanical browser authoring with actual pinned STEP
+        if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
+        shell: bash
+        env:
+          INTUIT3D_MECHANICAL_ARTIFACTS: ${{ runner.temp }}/cad-evidence/mechanical-browser
+        run: |
+          set -euo pipefail
+          export INTUIT3D_SOURCE_COMMIT="$(git rev-parse HEAD)"
+          node apps/web/scripts/mechanical-native-browser.mjs \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/mechanical-browser.log"
+      - name: Independent import of original mechanical browser ZIP and wrong-solid control
+        if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tooling/verify-mechanical-browser-step.mjs \
+            "$RUNNER_TEMP/cad-evidence/mechanical-browser" \
+            "$RUNNER_TEMP/cad-evidence/mechanical-browser-independent" \
+            "$RUNNER_TEMP/cad-evidence/mechanical/shaft-collar-initial.step" \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/mechanical-browser-independent.log"
       - name: Execute the original from-empty Runtime donor with independent import
         shell: bash
         env:
