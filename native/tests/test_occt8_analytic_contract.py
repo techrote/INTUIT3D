@@ -13,7 +13,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'native'))
 from occt8_analytic_contract import validate_analytic_request,expected_analytic_metrics,canonical_analytic_request,validate_analytic_result
-from occt8_bridge import execute
+from occt8_bridge import execute,canonical_request
+from protocol import validate_result
 
 NAMES=('occt8-circular-adaptor','occt8-obround-mount','occt8-stepped-support-voids','occt8-stepped-bearing-collar')
 def request(name=NAMES[0],export=True):
@@ -89,6 +90,29 @@ class AnalyticContract(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('INTUIT3D_OCCT8_WORKER'),'real pinned OCCT8 executable unavailable')
 class PinnedAnalyticPhysical(unittest.TestCase):
+    def test_real_unicode_request_report_and_step_paths(self):
+        worker=Path(os.environ['INTUIT3D_OCCT8_WORKER'])
+        old=json.loads((ROOT/'native'/'examples'/'plate-two-holes.request.json').read_text())
+        with tempfile.TemporaryDirectory(prefix='intuit3d-unicode-') as folder:
+            # BMP and non-BMP characters exercise Windows UTF-16 arguments and
+            # every request/report/STEP path boundary, not only the final copy.
+            folder=Path(folder)/'owner path-\u0394-\u96f6-\U0001f6e0';folder.mkdir()
+            for index,q in enumerate((old,request(NAMES[3]))):
+                wire=folder/f'input-\u0394-{index}.txt'
+                report=folder/f'report-\u96f6-{index}.json'
+                step=folder/f'part-\U0001f6e0-{index}.step'
+                wire.write_text(canonical_request(q),encoding='utf-8')
+                run=subprocess.run([str(worker),str(wire),str(report),str(step)],capture_output=True,timeout=30)
+                self.assertEqual(run.returncode,0,run.stderr.decode('utf-8',errors='replace'))
+                result=json.loads(report.read_text(encoding='utf-8'))
+                if index:validate_analytic_result(q,result)
+                else:validate_result(q,result,expected_backend='OCCT-cxx-8.0.1',expected_version='8.0.1')
+                self.assertTrue(result['source']['valid']);self.assertTrue(result['stepReadback']['valid'])
+                self.assertEqual(result['source']['solidCount'],1)
+                self.assertEqual(result['stepReadback']['solidCount'],1)
+                self.assertIn(b'ISO-10303-21;',step.read_bytes())
+                self.assertFalse(Path(str(report)+'.pending').exists())
+
     def test_real_curves_voids_blind_through_and_retrospective_depth(self):
         worker=Path(os.environ['INTUIT3D_OCCT8_WORKER'])
         with tempfile.TemporaryDirectory(prefix='intuit3d-v7-physical-') as folder:
