@@ -92,6 +92,7 @@ export function MechanicalViewport({body,sketchMode,disabled,depthBound=false,on
     const group=new THREE.Group();scene.add(group);
     let renderer:THREE.WebGLRenderer|null=null,controls:OrbitControls|null=null,resize:ResizeObserver|null=null;
     let frame=0,renderSerial=0,disposed=false,last:MechanicalViewBody|null=null,halfHeight=100;
+    let canvasWidth=-1,canvasHeight=-1;
     const render=()=>{
       if(disposed||frame||!renderer)return;
       frame=requestAnimationFrame(()=>{frame=0;if(!renderer||disposed)return;
@@ -108,7 +109,12 @@ export function MechanicalViewport({body,sketchMode,disabled,depthBound=false,on
       perspective.aspect=aspect;perspective.updateProjectionMatrix();
       orthographic.left=-halfHeight*aspect;orthographic.right=halfHeight*aspect;
       orthographic.top=halfHeight;orthographic.bottom=-halfHeight;orthographic.updateProjectionMatrix();
-      renderer?.setSize(rect.width,rect.height,false);render();
+      // Three resets both drawing-buffer dimensions even when they are equal.
+      // Camera-only changes need new projection matrices, not another buffer.
+      if(renderer&&(rect.width!==canvasWidth||rect.height!==canvasHeight)){
+        renderer.setSize(rect.width,rect.height,false);canvasWidth=rect.width;canvasHeight=rect.height;
+      }
+      render();
     };
     const fit=(preset:CameraViewPreset|'fit')=>{
       if(!last||!controls)return;
