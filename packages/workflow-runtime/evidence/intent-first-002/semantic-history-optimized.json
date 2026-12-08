@@ -1,0 +1,282 @@
+{
+  "format": "intuit3d.semantic-history-performance",
+  "version": 1,
+  "createdAt": "2026-12-08T18:00:35.413Z",
+  "source": {
+    "authoringSha256": "0af02cfc282fb3a2492a6eb02f205690c44597fb066e91dc6dad7d920b883263",
+    "runtimeSha256": "b940200e79bc7d051f0069b14aa5e6c20f6f71df8901067a047eac80dca3f578",
+    "benchmarkSha256": "96a03df82c6c560c21e2c898abb5a0709fd561154ddb0ebc600a7a456fd02d5c",
+    "baselineOverride": false
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+    "availableLogicalCpus": 9,
+    "explicitGc": true,
+    "conditions": "One benchmark Node process; shared mission executor may run other agents. Timings are observations, not isolated hardware guarantees."
+  },
+  "scope": "Executed semantic history, exact analytic sketch solving, dependency inspection and native request derivation; excludes native B-rep and viewport.",
+  "baseline": {
+    "name": "existing two-hole constrained plate",
+    "journalEvents": 2,
+    "sketchSolve": {
+      "samples": 20,
+      "minMs": 0.24743499999999585,
+      "medianMs": 0.9821729999999889,
+      "p95Ms": 2.6538529999999696,
+      "maxMs": 3.2196860000000243
+    },
+    "inspect": {
+      "samples": 15,
+      "minMs": 3.6358470000000125,
+      "medianMs": 4.960525000000018,
+      "p95Ms": 7.435149999999965,
+      "maxMs": 7.435149999999965
+    },
+    "saveAndReopen": {
+      "samples": 15,
+      "minMs": 0.866406999999981,
+      "medianMs": 1.1249199999999746,
+      "p95Ms": 6.000066000000004,
+      "maxMs": 6.000066000000004
+    }
+  },
+  "fixtures": [
+    {
+      "bodyCount": 1,
+      "buildMs": 5.997604000000024,
+      "journalEvents": 50,
+      "undoFrames": 49,
+      "archiveBytes": 51240,
+      "inspect": {
+        "samples": 12,
+        "minMs": 0.3906029999999987,
+        "medianMs": 0.5007830000000126,
+        "p95Ms": 0.7239680000000135,
+        "maxMs": 0.7239680000000135
+      },
+      "inventory": {
+        "samples": 6,
+        "minMs": 1.111725999999976,
+        "medianMs": 1.4353820000000042,
+        "p95Ms": 2.7446899999999914,
+        "maxMs": 2.7446899999999914
+      },
+      "nativeMap": {
+        "samples": 6,
+        "minMs": 0.7190769999999702,
+        "medianMs": 1.0090609999999742,
+        "p95Ms": 2.749710999999934,
+        "maxMs": 2.749710999999934
+      },
+      "edit": {
+        "samples": 8,
+        "minMs": 4.482003000000077,
+        "medianMs": 7.465626000000043,
+        "p95Ms": 8.202822999999967,
+        "maxMs": 8.202822999999967
+      },
+      "repeatedEdit": {
+        "samples": 40,
+        "minMs": 6.605396999999925,
+        "medianMs": 9.961542999999892,
+        "p95Ms": 35.38942099999997,
+        "maxMs": 198.904806
+      },
+      "reopen": {
+        "samples": 16,
+        "minMs": 4.474316999999928,
+        "medianMs": 5.3797870000000785,
+        "p95Ms": 9.498395999999957,
+        "maxMs": 9.498395999999957
+      },
+      "repeatedEditJournalGrowth": 40,
+      "invalidation": [
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ]
+      ],
+      "retainedHeapBytesAfterGc": 471616,
+      "rssBytes": 102268928
+    },
+    {
+      "bodyCount": 8,
+      "buildMs": 110.10844100000008,
+      "journalEvents": 64,
+      "undoFrames": 56,
+      "archiveBytes": 79839,
+      "inspect": {
+        "samples": 12,
+        "minMs": 3.759138000000121,
+        "medianMs": 4.817786999999953,
+        "p95Ms": 12.765878999999813,
+        "maxMs": 12.765878999999813
+      },
+      "inventory": {
+        "samples": 6,
+        "minMs": 21.456968999999845,
+        "medianMs": 24.82889400000022,
+        "p95Ms": 25.971412999999984,
+        "maxMs": 25.971412999999984
+      },
+      "nativeMap": {
+        "samples": 6,
+        "minMs": 4.446451000000025,
+        "medianMs": 5.145187000000078,
+        "p95Ms": 7.52419000000009,
+        "maxMs": 7.52419000000009
+      },
+      "edit": {
+        "samples": 8,
+        "minMs": 37.19447900000023,
+        "medianMs": 43.46450700000014,
+        "p95Ms": 51.96925299999998,
+        "maxMs": 51.96925299999998
+      },
+      "repeatedEdit": {
+        "samples": 40,
+        "minMs": 35.71138299999984,
+        "medianMs": 71.51572899999974,
+        "p95Ms": 424.31617000000006,
+        "maxMs": 663.590091
+      },
+      "reopen": {
+        "samples": 16,
+        "minMs": 11.574022999999215,
+        "medianMs": 13.732482000000346,
+        "p95Ms": 99.3599809999996,
+        "maxMs": 99.3599809999996
+      },
+      "repeatedEditJournalGrowth": 40,
+      "invalidation": [
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ]
+      ],
+      "retainedHeapBytesAfterGc": 1270872,
+      "rssBytes": 165302272
+    },
+    {
+      "bodyCount": 24,
+      "buildMs": 2412.353315999999,
+      "journalEvents": 96,
+      "undoFrames": 72,
+      "archiveBytes": 143496,
+      "inspect": {
+        "samples": 12,
+        "minMs": 11.76074399999925,
+        "medianMs": 15.115498000001026,
+        "p95Ms": 27.93733500000053,
+        "maxMs": 27.93733500000053
+      },
+      "inventory": {
+        "samples": 6,
+        "minMs": 107.03966200000104,
+        "medianMs": 170.9593539999987,
+        "p95Ms": 192.18056500000057,
+        "maxMs": 192.18056500000057
+      },
+      "nativeMap": {
+        "samples": 6,
+        "minMs": 26.797114999999394,
+        "medianMs": 34.91746099999909,
+        "p95Ms": 40.97807699999976,
+        "maxMs": 40.97807699999976
+      },
+      "edit": {
+        "samples": 8,
+        "minMs": 243.7049590000006,
+        "medianMs": 479.0637979999992,
+        "p95Ms": 777.3046439999998,
+        "maxMs": 777.3046439999998
+      },
+      "repeatedEdit": {
+        "samples": 40,
+        "minMs": 140.2735189999985,
+        "medianMs": 178.12785900000017,
+        "p95Ms": 453.64255400000184,
+        "maxMs": 700.2178290000011
+      },
+      "reopen": {
+        "samples": 16,
+        "minMs": 10.948483000000124,
+        "medianMs": 13.04811300000074,
+        "p95Ms": 33.75310499999978,
+        "maxMs": 33.75310499999978
+      },
+      "repeatedEditJournalGrowth": 40,
+      "invalidation": [
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ],
+        [
+          "extrude.0"
+        ]
+      ],
+      "retainedHeapBytesAfterGc": 722544,
+      "rssBytes": 253386752
+    }
+  ]
+}

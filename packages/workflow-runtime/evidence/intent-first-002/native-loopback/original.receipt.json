@@ -1,0 +1,24 @@
+{
+  "format": "intuit3d.source-bound-step-receipt",
+  "version": 1,
+  "source": {
+    "projectId": "analytic.campaign",
+    "revision": 4,
+    "archiveSha256": "60aff28f838b897db4de98e9e37f9edba20e2fead22aa130d49164d2f5c20926"
+  },
+  "producer": {
+    "requestId": "native.loopback.0",
+    "targetBodyId": "body.0",
+    "scope": "selected_body",
+    "excludedBodyIds": [],
+    "backend": "OCCT-cxx-8.0.1",
+    "occtVersion": "8.0.1"
+  },
+  "step": {
+    "filename": "body.step",
+    "sha256": "835a93909bf4d0e71fe86ec8d4daeecc2a0a8f3c7992579d3f1b8ce955f2a263",
+    "verification": "occt8_same_engine_step_readback"
+  },
+  "exactAuthority": false,
+  "independentInteroperability": false
+}
