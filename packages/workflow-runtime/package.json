@@ -31,20 +31,35 @@
     "./nonocct-step-probe": {
       "types": "./nonocct-step-probe.d.mts",
       "node": "./nonocct-step-probe.mjs"
+    },
+    "./mechanical-authoring/v1": {
+      "types": "./mechanical-authoring.d.mts",
+      "default": "./mechanical-authoring.mjs"
+    },
+    "./analytic-body/v1": {
+      "types": "./analytic-body.d.mts",
+      "default": "./analytic-body.mjs"
+    },
+    "./mechanical-topology/v1": {
+      "types": "./mechanical-topology.d.mts",
+      "default": "./mechanical-topology.mjs"
     }
   },
   "types": "./index.d.mts",
   "peerDependencies": {
     "@intuit3d/model": "0.1.0",
-    "@intuit3d/sketch": "0.1.0"
+    "@intuit3d/sketch": "0.1.0",
+    "@intuit3d/kernel-contract": "0.1.0"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs",
-    "typecheck": "tsc --noEmit --strict --allowImportingTsExtensions --module nodenext --moduleResolution nodenext --target es2022 --typeRoots ../../tooling/contract-type-roots test/contract.mts test/bridge-contract.mts test/live-plate-session.contract.mts test/persistent-history-source.contract.mts",
+    "typecheck": "tsc --noEmit --strict --allowImportingTsExtensions --module nodenext --moduleResolution nodenext --target es2022 --typeRoots ../../tooling/contract-type-roots test/contract.mts test/bridge-contract.mts test/live-plate-session.contract.mts test/persistent-history-source.contract.mts test/mechanical-authoring.contract.mts",
     "demo:native": "node test/experimental-plate.native-demo.mjs",
     "demo:bridge": "node test/local-plate-bridge.native-demo.mjs",
     "demo:occt8:bridge": "node test/local-occt8-bridge.native-demo.mjs",
-    "demo:occt8:independent": "node test/local-occt8-bridge.native-demo.mjs --require-independent"
+    "demo:occt8:independent": "node test/local-occt8-bridge.native-demo.mjs --require-independent",
+    "demo:occt8:from-empty": "node test/local-occt8-bridge.native-demo.mjs --from-empty",
+    "demo:occt8:from-empty:independent": "node test/local-occt8-bridge.native-demo.mjs --from-empty --require-independent"
   },
   "engines": {
     "node": ">=22.6.0"

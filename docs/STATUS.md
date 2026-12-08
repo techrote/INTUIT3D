@@ -1,5 +1,22 @@
 # INTUIT3D — live integration status
 
+## 8 December 2026 — bounded mechanical workstation candidate, Draft / HOLD
+
+[INTENT-FIRST-CAD-RENAISSANCE-002](INTENT-FIRST-CAD-RENAISSANCE-002.md) records the
+substantial cumulative implementation in [Draft PR #358](https://github.com/techrote/INTUIT3D/pull/358):
+native curved/annular mechanical profiles and explicit blind/through cuts,
+retrospective semantic authoring and topology bookmarks, ordinary workbench
+repair, ten editable mechanical designs, independent original STEP validation,
+and actual pinned MSVC Windows provider execution and portable packaging.
+It builds on experimental #356 and retains the donor reconciliation.
+
+This is **not an accepted-main capability update**. Final source/executable/
+package identities and exact-head qualification are recorded in the PR ledger.
+The historical external-CAD artifact-custody gate, physical owner acceptance
+and unsupported general geometry remain open. No permanent worker schedule was
+changed and no candidate was merged. The dated accepted-main snapshots below
+remain historical records rather than a description of this experimental branch.
+
 ## Current accepted-main capability scorecard — 9 November 2026, after #333 admission
 
 **Accepted main at this snapshot:** [`2e0440e78ecd3d46c9c80414ddfd22e62de97018`](https://github.com/techrote/INTUIT3D/commit/2e0440e78ecd3d46c9c80414ddfd22e62de97018), following guarded [SKETCH #332](https://github.com/techrote/INTUIT3D/pull/332) and [WORKBENCH #333](https://github.com/techrote/INTUIT3D/pull/333) (qualified candidate `8c8de08883984adc75cad3070afa94c3da1ed8ad` → merge `2e0440e7…`). [#332 accepted-main Ubuntu/Windows #42547672456](https://github.com/techrote/INTUIT3D/actions/runs/42547672456) passed 2/2; #333's [Ubuntu/Windows #42547804797](https://github.com/techrote/INTUIT3D/actions/runs/42547804797) passed 2/2 and its [generated-lock/real Chromium #42547804798](https://github.com/techrote/INTUIT3D/actions/runs/42547804798) passed 3/3. The **post-#333 composed-main** matrix requires a separate check; candidate-level browser evidence is not fresh native/AnvilCAD qualification. #332's source-owned winding inversion guard and #333's semantic whole-edge normal drag, numeric offset, keyboard nudge, Undo/Redo and archive reopen are admitted, but their broader exact B-rep envelope is not inferred.

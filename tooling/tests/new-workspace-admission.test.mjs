@@ -39,7 +39,7 @@ test('new workspace reservations are exact local links with pinned package ident
     assert.equal(Object.hasOwn(pkg, 'resolved'), false);
     if (name === '@intuit3d/workflow-runtime') {
       assert.deepEqual(pkg.peerDependencies,
-        {'@intuit3d/model': '0.1.0', '@intuit3d/sketch': '0.1.0'});
+        {'@intuit3d/kernel-contract': '0.1.0', '@intuit3d/model': '0.1.0', '@intuit3d/sketch': '0.1.0'});
     }
     if (hasSource) {
       const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));

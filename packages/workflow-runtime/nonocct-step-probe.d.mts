@@ -29,7 +29,8 @@ export declare function verifyCurrentLivePlateStep(options:Readonly<{
     refresh():{projectId:string;revision:number};
     save():string;
     currentStep():Readonly<{bytes:Uint8Array;sha256:string;
-      verification:'same_engine_step_readback'|'occt8_part21_plate_subset'}>|null;
+      /** The plate witness refuses every tag except occt8_part21_plate_subset. */
+      verification:'same_engine_step_readback'|'occt8_part21_plate_subset'|'occt8_same_engine_step_readback'}>|null;
   }>;
   evaluation:Readonly<{
     kind:'experimental_plate_evaluated';exactAuthority:false;

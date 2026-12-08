@@ -20,12 +20,15 @@ import * as sketch from '@intuit3d/sketch';
 import * as discovery from '@intuit3d/sketch/profile-discovery/v1';
 import * as plateContract from '@intuit3d/kernel-contract/plate-v1';
 import {runPinnedOcct8Plate} from '@intuit3d/kernel-contract/local-occt8-provider';
+import * as analyticProfileContract from '@intuit3d/kernel-contract/occt8-analytic-profile-v7';
+import {runPinnedOcct8AnalyticProfile} from '@intuit3d/kernel-contract/local-occt8-analytic-profile-provider';
 import {createWorkflowRuntime} from '@intuit3d/workflow-runtime';
 import {startLocalPinnedOcct8Bridge} from '@intuit3d/workflow-runtime/local-plate-bridge';
+import {verifyWindowsNativeManifest,assertWindowsX64Image} from './windows-native-identity.mjs';
 
 async function sourceMatchedExecutable(){
-  if(process.platform!=='linux')
-    throw new Error('pinned local OCCT8 delivery requires Linux; Windows-native remains unqualified');
+  if(!['linux','win32'].includes(process.platform))
+    throw new Error('pinned local OCCT8 delivery requires Linux or a verified Windows native runtime');
   const path=process.env.INTUIT3D_OCCT8_WORKER;
   const expected=process.env.INTUIT3D_OCCT8_WORKER_SHA256;
   if(!path||!isAbsolute(path)||!expected||!/^[a-f0-9]{64}$/.test(expected))
@@ -34,11 +37,18 @@ async function sourceMatchedExecutable(){
   if(resolved!==path)
     throw new Error('pinned worker path must be canonical (no symlink or relative indirection)');
   const info=await stat(resolved);
-  if(!info.isFile()||(info.mode&0o111)===0)
+  if(!info.isFile()||(process.platform!=='win32'&&(info.mode&0o111)===0))
     throw new Error('pinned worker must be a regular executable file');
   const bytes=await readFile(resolved);
   const actual=createHash('sha256').update(bytes).digest('hex');
   if(actual!==expected)throw new Error('pinned worker SHA-256 mismatch');
+  if(process.platform==='win32'){
+    if(process.arch!=='x64')throw new Error('packaged Windows worker requires x64');
+    assertWindowsX64Image(bytes,'native worker');
+    verifyWindowsNativeManifest({manifestPath:process.env.INTUIT3D_WINDOWS_NATIVE_MANIFEST,
+      expectedManifestSha256:process.env.INTUIT3D_WINDOWS_NATIVE_MANIFEST_SHA256,
+      expectedWorker:resolved,expectedWorkerSha256:actual,expectedSourceCommit:process.env.INTUIT3D_SOURCE_COMMIT});
+  }
   return {path:resolved,sha256:actual};
 }
 
@@ -49,7 +59,7 @@ async function main(){
   });
   const host=await startLocalPinnedOcct8Bridge({
     runtime,model,plateContract,
-    workerExecutable:worker.path,runPinnedOcct8Plate,
+    workerExecutable:worker.path,runPinnedOcct8Plate,analyticProfileContract,runPinnedOcct8AnalyticProfile,
     origin:process.env.INTUIT3D_WEB_ORIGIN||'http://127.0.0.1:5173',
     port:0,timeoutMs:45000,
   });

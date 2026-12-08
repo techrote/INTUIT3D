@@ -107,6 +107,14 @@
     "./runtime-occt8-linear-profile-provider": {
       "types": "./src/runtime-occt8-linear-profile-provider.d.mts",
       "node": "./src/runtime-occt8-linear-profile-provider.mjs"
+    },
+    "./occt8-analytic-profile-v7": {
+      "types": "./src/occt8-analytic-profile-v7.d.mts",
+      "default": "./src/occt8-analytic-profile-v7.mjs"
+    },
+    "./local-occt8-analytic-profile-provider": {
+      "types": "./src/local-occt8-analytic-profile-provider.d.mts",
+      "node": "./src/local-occt8-analytic-profile-provider.mjs"
     }
   },
   "scripts": {

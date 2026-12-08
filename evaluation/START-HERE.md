@@ -51,3 +51,7 @@ On a Linux system with a separately installed, independently verified OCCT8 C++ 
 The \`EVALUATION-MANIFEST.json\` contains the exact Git commit, target platform/architecture, Node version, lockfile digest and per-file checksums. Compare the published \`*.zip.sha256\` with the downloaded ZIP before extracting. The GitHub Actions run links to exact-source Ubuntu/Windows tests and original Chromium screenshot capture; successful CI is **not** a substitute for human Windows/Firefox acceptance.
 
 If launch fails, preserve the first \`LOCAL_CAD_START_FAILED\` line and the Node version (\`node --version\`), but **do not** share pairing tokens, private model archives or filesystem secrets.
+
+## Included engineering specimen archives
+
+Open the initial or edited archive in `Specimens/` using the ordinary Open/Replace command. These eight authored planar components exercise real contour, bore, extrusion, cut and retrospective width history. They are source/analytic examples, not native STEP or graphical acceptance. See [evaluation/SPECIMENS.md](evaluation/SPECIMENS.md) for the catalogue and separate opt-in physical qualification.

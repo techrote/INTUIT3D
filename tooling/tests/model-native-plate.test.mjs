@@ -81,5 +81,12 @@ test('reject non-centred STEP frame and unmatched semantic cut targets',()=>{
     eventId:'edit.cut-target',type:'feature.edit',featureId:'cut',
     patch:{payload:{sourceSketchId:'sketch.plate',targetBodyId:'body.unrelated'}},
   }]);
+  const wrongArchive=runtime.save(wrong);
   assert.throws(()=>plateRequestFromHistory(wrong),/cut semantic target\/source mismatch/);
+  const reopened=runtime.reopen(wrongArchive);
+  assert.throws(()=>plateRequestFromHistory(reopened),/cut semantic target\/source mismatch/);
+  assert.equal(runtime.save(reopened),wrongArchive,'refusal must not mutate authored source');
+  const undone=runtime.undo(wrong,['undo.wrong.cut.target']);
+  assert.deepEqual(plateRequestFromHistory(undone).request.plate,
+    plateRequestFromHistory(original).request.plate,'undo restores legitimate request geometry');
 });

@@ -8,6 +8,7 @@ import {setSelectedEdgeHoles, inspectSelectedEdgeHolePlacement} from '@intuit3d/
 import {editSelectedProfileHole as authorProfileHole, inspectSelectedProfileHoleAuthoring} from '@intuit3d/sketch/selected-profile-hole-authoring/v1';
 import {editSelectedProfileHoleLayout as authorProfileHoleLayout, inspectSelectedProfileHoleLayout as inspectProfileHoleLayout} from '@intuit3d/sketch/selected-profile-hole-layout/v1';
 import {serializeSketch} from '@intuit3d/sketch';
+import {admitSelectedAnalyticProfile} from '@intuit3d/sketch/analytic-profile/v1';
 import {createClosedContour,editClosedContourVertices,dragClosedContourVertex,inspectClosedContour} from '@intuit3d/sketch/closed-contour-authoring/v1';
 import {proposeSelectedPlateProfile} from '@intuit3d/sketch/selected-profile/v1';
 import {insertClosedContourTab,editTabbedContourVertex,inspectTabbedClosedContour}
@@ -111,6 +112,13 @@ export function createWorkflowRuntime(services) {
           continue;
         }
         try {
+          if(Object.hasOwn(payload,'analyticProfileSelection')){
+            const admitted=admitSelectedAnalyticProfile(payload.sketch,payload.analyticProfileSelection);
+            evaluated.set(id,{status:'analytic_profile_only',scalarStatus,solveStatus:'solved',
+              profile:admitted.profile,sketchSignature:admitted.sourceSignature,diagnostics:[],
+              evidence:'sketch_analytic_only'});
+            continue;
+          }
           const source = sketch.validateSketch(payload.sketch);
           const solved = sketch.solveSketch(source);
           if (solved.status !== 'solved') {
@@ -171,6 +179,23 @@ export function createWorkflowRuntime(services) {
         continue;
       }
       if (feature.kind === 'cut') {
+        // MODEL orders writes to a semantic body; RUNTIME must not describe a
+        // cut as merely awaiting native execution if its explicit target no
+        // longer matches that body or it lacks a dependency on its prior writer.
+        // A cut may follow an extrude or another body-writing operation.
+        const targetBodyId = payload.targetBodyId;
+        const priorWriters = feature.dependsOn.filter(dep => {
+          const previous = byFeature.get(dep)?.feature;
+          return previous?.writeTargets?.includes(targetBodyId);
+        });
+        if (typeof targetBodyId !== 'string' || !targetBodyId ||
+            feature.writeTargets.length !== 1 ||
+            feature.writeTargets[0] !== targetBodyId || priorWriters.length !== 1) {
+          evaluated.set(id, failure('invalid_feature',
+            'cut requires an explicit matching target body and one dependent prior body writer',
+            {scalarStatus}));
+          continue;
+        }
         evaluated.set(id, failure('pending_exact_provider', 'cut requires qualified native B-rep provider',
           {scalarStatus}));
         continue;

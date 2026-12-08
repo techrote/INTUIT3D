@@ -17,6 +17,7 @@
 #include <Standard_Version.hxx>
 #include <STEPControl_Reader.hxx>
 #include <STEPControl_Writer.hxx>
+#include <TCollection_ExtendedString.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -38,6 +39,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 namespace {
 struct Hole { double x,y,r; };
@@ -549,19 +551,24 @@ void write_report(const Request& q,const Metrics& source,
    <<metrics_json(source)<<",\"stepReadback\":";
   if(step)s<<metrics_json(*step);else s<<"null";
   s<<",\"stepWritten\":"<<(step?"true":"false")<<"}";
-  auto pending=output.string()+".pending";
+  auto pending=output;pending+=".pending";
   std::ofstream file(pending,std::ios::binary|std::ios::trunc);
   if(!file||!(file<<s.str()))throw std::runtime_error("response write failed");
   file.close();if(!file)throw std::runtime_error("response flush failed");
   std::filesystem::rename(pending,output);
 }
 }
-int main(int argc,char** argv) {
+#include "analytic_profile_v7.hxx"
+
+static int run_worker(int argc,char** argv) {
   try {
     if(argc!=4)throw std::runtime_error("expected: canonical.request response.json step.step");
     if(std::string(OCC_VERSION_COMPLETE)!="8.0.1")
       throw std::runtime_error("not compiled against OCCT 8.0.1");
-    auto q=read_request(argv[1]);
+    { std::ifstream input(std::filesystem::u8path(argv[1])); std::string magic; input>>magic;
+      if(magic=="INTUIT3D_OCCT8_ANALYTIC_PROFILE_V7")
+        return analytic_v7::execute(argv[1],argv[2],argv[3]); }
+    auto q=read_request(std::filesystem::u8path(argv[1]));
     auto shape=construct(q);
     auto src=inspect(shape);require_shape(q,src);
     Metrics rb;Metrics* readback=nullptr;
@@ -577,7 +584,7 @@ int main(int argc,char** argv) {
         throw std::runtime_error("same-engine STEP reimport failed");
       rb=inspect(reader.OneShape());require_shape(q,rb);readback=&rb;
     }
-    write_report(q,src,readback,argv[2]);
+    write_report(q,src,readback,std::filesystem::u8path(argv[2]));
     return 0;
   }catch(const Standard_Failure& e) {
     std::cerr<<"OCCT worker: "<<e.GetMessageString()<<'\n';return 2;
@@ -585,3 +592,33 @@ int main(int argc,char** argv) {
     std::cerr<<"OCCT worker: "<<e.what()<<'\n';return 2;
   }
 }
+
+#ifdef _WIN32
+// Windows main(char**) uses the active ANSI code page and can lose characters
+// before a request is opened. Preserve the OS UTF-16 arguments, convert once
+// with the pinned OCCT Unicode implementation, and use UTF-8 for OCCT file APIs.
+// std::filesystem paths are constructed explicitly with u8path at each boundary.
+int wmain(int argc,wchar_t** argv) {
+  try {
+    std::vector<std::string> storage;storage.reserve(static_cast<std::size_t>(argc));
+    for(int i=0;i<argc;++i) {
+      TCollection_ExtendedString wide(argv[i]);
+      const int length=wide.LengthOfCString();
+      std::string utf8(static_cast<std::size_t>(length)+1,'\0');
+      Standard_PCharacter buffer=utf8.data();
+      if(wide.ToUTF8CString(buffer)!=length)
+        throw std::runtime_error("UTF-16 argument conversion failed");
+      utf8.resize(static_cast<std::size_t>(length));storage.push_back(std::move(utf8));
+    }
+    std::vector<char*> arguments;arguments.reserve(storage.size());
+    for(auto& value:storage)arguments.push_back(value.data());
+    return run_worker(argc,arguments.data());
+  }catch(const Standard_Failure& e) {
+    std::cerr<<"OCCT worker: "<<e.GetMessageString()<<'\n';return 2;
+  }catch(const std::exception& e) {
+    std::cerr<<"OCCT worker: "<<e.what()<<'\n';return 2;
+  }
+}
+#else
+int main(int argc,char** argv) { return run_worker(argc,argv); }
+#endif

@@ -1,0 +1,110 @@
+{
+  "protocol": "intuit3d/kernel/analytic-profile-v7",
+  "requestId": "stepped_support",
+  "featureId": "support_body",
+  "revision": 2,
+  "units": "mm",
+  "exportStep": true,
+  "profile": {
+    "profileId": "support_profile",
+    "thickness": 10,
+    "boundary": [
+      {
+        "id": "edge0",
+        "kind": "line",
+        "start": {
+          "x": -40,
+          "y": -30
+        },
+        "end": {
+          "x": 40,
+          "y": -30
+        }
+      },
+      {
+        "id": "edge1",
+        "kind": "line",
+        "start": {
+          "x": 40,
+          "y": -30
+        },
+        "end": {
+          "x": 40,
+          "y": 0
+        }
+      },
+      {
+        "id": "edge2",
+        "kind": "line",
+        "start": {
+          "x": 40,
+          "y": 0
+        },
+        "end": {
+          "x": 10,
+          "y": 0
+        }
+      },
+      {
+        "id": "edge3",
+        "kind": "line",
+        "start": {
+          "x": 10,
+          "y": 0
+        },
+        "end": {
+          "x": 10,
+          "y": 30
+        }
+      },
+      {
+        "id": "edge4",
+        "kind": "line",
+        "start": {
+          "x": 10,
+          "y": 30
+        },
+        "end": {
+          "x": -40,
+          "y": 30
+        }
+      },
+      {
+        "id": "edge5",
+        "kind": "line",
+        "start": {
+          "x": -40,
+          "y": 30
+        },
+        "end": {
+          "x": -40,
+          "y": -30
+        }
+      }
+    ],
+    "holes": [
+      {
+        "id": "mount_one",
+        "x": -25,
+        "y": 15,
+        "radiusMm": 4
+      },
+      {
+        "id": "mount_two",
+        "x": 25,
+        "y": -15,
+        "radiusMm": 4
+      }
+    ]
+  },
+  "cuts": [
+    {
+      "featureId": "blind_round",
+      "kind": "circle",
+      "x": -15,
+      "y": -10,
+      "radius": 6,
+      "cutDepthMm": 5
+    }
+  ]
+}

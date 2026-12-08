@@ -1,0 +1,71 @@
+{
+  "format": "intuit3d.topology-continuity-performance",
+  "version": 1,
+  "createdAt": "2026-12-08T18:40:26.706Z",
+  "source": {
+    "topologySha256": "9c65f84f59691fba401458a1d7cb028a96c9a440ecc26529d182c86e5a973ecc",
+    "benchmarkSha256": "a04dbad80a84832ead2ad2c74c886dde27e6ebe82810efe249084c381b3af419",
+    "runtimeSha256": "b940200e79bc7d051f0069b14aa5e6c20f6f71df8901067a047eac80dca3f578",
+    "baselineOverride": true
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+    "availableLogicalCpus": 9,
+    "explicitGc": true,
+    "conditions": "One benchmark process on shared mission executor; observations are not isolated hardware guarantees."
+  },
+  "scope": "Semantic source continuity over real authored histories, without native geometry or viewport timing.",
+  "fixtures": [
+    {
+      "bodyCount": 1,
+      "referenceCount": 8,
+      "relevantDepthEdits": 16,
+      "independentDepthEdits": 0,
+      "journalEvents": 26,
+      "archiveBytes": 29230,
+      "inspection": {
+        "samples": 5,
+        "minMs": 257.57218200000034,
+        "medianMs": 290.03253300000006,
+        "maxMs": 508.7604900000001
+      },
+      "runtimeInspectionCalls": [
+        137,
+        137,
+        137,
+        137,
+        137
+      ],
+      "semanticDigest": "13f00d5cf647e2ec49bbb66427e66ec3155c5d2ce8bdcfd3ac94eae6b687b802",
+      "retainedHeapBytesAfterGc": 341744,
+      "rssBytes": 120623104
+    },
+    {
+      "bodyCount": 8,
+      "referenceCount": 8,
+      "relevantDepthEdits": 16,
+      "independentDepthEdits": 32,
+      "journalEvents": 72,
+      "archiveBytes": 83053,
+      "inspection": {
+        "samples": 5,
+        "minMs": 543.4655420000008,
+        "medianMs": 598.3561849999996,
+        "maxMs": 782.7254319999993
+      },
+      "runtimeInspectionCalls": [
+        137,
+        137,
+        137,
+        137,
+        137
+      ],
+      "semanticDigest": "87518d2e74c34b74ad522a1c7aefaf1ef7f80e64c7ae9cd27f4f51564a79aa5c",
+      "retainedHeapBytesAfterGc": 131720,
+      "rssBytes": 166658048
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "format": "intuit3d.workflow-analytic-body",
+  "version": 1,
+  "projectId": "topology.campaign",
+  "revision": 6,
+  "targetBodyId": "body.part",
+  "requestId": "topology.native.counterbore-after",
+  "kind": "experimental_body_evaluated",
+  "bodyId": "body.part",
+  "selection": {
+    "scope": "selected_body",
+    "targetBodyId": "body.part",
+    "excludedBodyIds": []
+  },
+  "intendedProfile": {
+    "profileId": "source.profile",
+    "thickness": 16,
+    "boundary": [
+      {
+        "id": "source.profile:outer",
+        "kind": "circle",
+        "center": {
+          "x": 0,
+          "y": 0
+        },
+        "radiusMm": 30
+      }
+    ],
+    "holes": [
+      {
+        "id": "source.profile:inner",
+        "x": 0,
+        "y": 0,
+        "radiusMm": 8
+      }
+    ]
+  },
+  "intendedCuts": [
+    {
+      "featureId": "cut.part",
+      "kind": "circle",
+      "x": 0,
+      "y": 0,
+      "radius": 18,
+      "cutDepthMm": 6
+    }
+  ],
+  "backend": "OCCT-cxx-8.0.1",
+  "occtVersion": "8.0.1",
+  "observed": {
+    "source": {
+      "valid": true,
+      "solidCount": 1,
+      "shellCount": 1,
+      "faceCount": 6,
+      "volumeMm3": 37121.05879481699,
+      "surfaceAreaMm2": 9449.910701998098,
+      "boundsMm": {
+        "xmin": -30,
+        "xmax": 30,
+        "ymin": -30,
+        "ymax": 30,
+        "zmin": 0,
+        "zmax": 16
+      },
+      "cylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 18,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ]
+    },
+    "stepReadback": {
+      "valid": true,
+      "solidCount": 1,
+      "shellCount": 1,
+      "faceCount": 6,
+      "volumeMm3": 37121.058794817865,
+      "surfaceAreaMm2": 9449.910701998375,
+      "boundsMm": {
+        "xmin": -30,
+        "xmax": 30,
+        "ymin": -30,
+        "ymax": 30,
+        "zmin": 0,
+        "zmax": 16
+      },
+      "cylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 18,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ]
+    }
+  },
+  "expectedMetrics": {
+    "volumeMm3": 37121.05879481699,
+    "surfaceAreaMm2": 9449.910701998097,
+    "solidCount": 1,
+    "shellCount": 1,
+    "faceCount": 6,
+    "boundsMm": {
+      "xmin": -30,
+      "xmax": 30,
+      "ymin": -30,
+      "ymax": 30,
+      "zmin": 0,
+      "zmax": 16
+    },
+    "cylindricalWalls": [
+      {
+        "x": 0,
+        "y": 0,
+        "radius": 8
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "radius": 18
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "radius": 30
+      }
+    ]
+  },
+  "artifact": {
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v3/counterbore-after.step",
+    "bytes": 13820,
+    "sha256": "950590b70546568072126e9650fb88665a62489a3806cb15f20aa14fb2245da2",
+    "verification": "occt8_same_engine_step_readback"
+  },
+  "exactAuthority": false,
+  "independentInteroperability": false,
+  "note": "Pinned OCCT 8.0.1 analytic-profile execution and same-engine STEP readback; independent interoperability remains a separate gate."
+}

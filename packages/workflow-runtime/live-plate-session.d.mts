@@ -15,7 +15,7 @@ import type {WorkflowRuntime,WorkflowInvalidation,RuntimeReport,SketchConstraint
   SelectedProfileHoleRuntimeInspectionRequest,SelectedProfileHoleRuntimeInspectionResult,
   SelectedProfileHoleLayoutRuntimeRequest,SelectedProfileHoleLayoutRuntimeResult,
   SelectedProfileHoleLayoutRuntimeInspectionRequest,SelectedProfileHoleLayoutRuntimeInspectionResult} from './index.mjs';
-import type {LocalPlateClientResult,VerifiedLocalStep} from './local-plate-client.mjs';
+import type {LocalNativeClientResult,VerifiedLocalStep} from './local-plate-client.mjs';
 
 export declare const LIVE_PLATE_SESSION_FORMAT:'intuit3d.live-plate-session';
 export declare const LIVE_PLATE_SESSION_VERSION:1;
@@ -26,7 +26,7 @@ export interface SourceBoundStepReceipt {
   readonly version:1;
   readonly source:Readonly<{projectId:string;revision:number;archiveSha256:string}>;
   readonly producer:Readonly<{
-    requestId:string;cutFeatureId:string;
+    requestId:string;cutFeatureId?:string;targetBodyId?:string;scope?:'selected_body';excludedBodyIds?:readonly string[];
     backend:import('./local-plate-client.mjs').PinnedPlateBackend;
     occtVersion:'7.9.3.1'|'8.0.1';
   }>;
@@ -72,7 +72,7 @@ export interface LivePlateSessionState {
   lastResultReason:string|null;
   /** A solver-backed pointer pose is pending commit/cancellation. */
   hasActivePreview:boolean;
-  lastResultKind:LocalPlateClientResult['kind']|null;
+  lastResultKind:LocalNativeClientResult['kind']|null;
   exactAuthority:false;
 }
 /**
@@ -142,7 +142,7 @@ export type SessionRecoveryInspection =
   | Readonly<{kind:'ready';projectId:string;sourceRevision:number;
       sourceDocumentFence:string;inspection:FeatureRecoveryInspection;exactAuthority:false}>
   | SessionLifecycleRefusal;
-export type SessionEdit = UndoHistory | ClosedContourRuntimeResult | TabbedContourRuntimeResult | SketchConstraintBatchResult | SelectedEdgeHoleRuntimeResult | SelectedProfileHoleRuntimeResult | SelectedProfileHoleLayoutRuntimeResult;
+export type SessionEdit = import('./mechanical-authoring.mjs').MechanicalAuthoringResult | UndoHistory | ClosedContourRuntimeResult | TabbedContourRuntimeResult | SketchConstraintBatchResult | SelectedEdgeHoleRuntimeResult | SelectedProfileHoleRuntimeResult | SelectedProfileHoleLayoutRuntimeResult;
 export interface CommittedContourReceipt {
   readonly format:'intuit3d.runtime.contour-receipt';
   readonly version:1;
@@ -189,16 +189,17 @@ export type SessionEditAndEvaluateResult =
   | Readonly<{kind:'refused';edit:Extract<SessionEditResult,{kind:'refused'}>;evaluation:null}>
   | Readonly<{kind:'submitted';edit:Extract<SessionEditResult,{kind:'committed'}>;
       /** Always check this for unresolved/stale/provider failure; not proof of exactness. */
-      evaluation:LocalPlateClientResult}>;
+      evaluation:LocalNativeClientResult}>;
 export type SessionReopenAndEvaluateResult =
   | Readonly<{kind:'refused';reopen:Extract<SessionReopenResult,{kind:'refused'}>;evaluation:null}>
   | Readonly<{kind:'submitted';reopen:Extract<SessionReopenResult,{kind:'opened'}>;
       /** A new provider attempt; never implies production exactness. */
-      evaluation:LocalPlateClientResult}>;
+      evaluation:LocalNativeClientResult}>;
 export interface LivePlateEvaluationOptions {
   url?:string;
   token?:string;
   requestId?:string;
+  targetBodyId?:string;
   exportStep?:boolean;
   /** Require one configured native backend; do not silently fall back to OCP. */
   requiredBackend?:import('./local-plate-client.mjs').PinnedPlateBackend;
@@ -280,19 +281,21 @@ export interface LivePlateSession {
    * A same-revision failed refresh/cancel retains prior verified bytes, but
    * edits, undo, replacement archives and external mutation revoke them.
    */
-  currentStep():VerifiedLocalStep|null;
+  currentStep(options?:Readonly<{targetBodyId?:string}>):VerifiedLocalStep|null;
   /** Recheck on the actual download click; null if any source/provider
    * provenance is missing, mismatched or superseded by a model edit. */
   currentStepReceipt(options?:Readonly<{
+    targetBodyId?:string;
     requiredBackend?:import('./local-plate-client.mjs').PinnedPlateBackend;
   }>):SourceBoundStepReceipt|null;
   /** One atomic browser-click handoff: canonical INTENT archive, native receipt
    * metadata without bytes, and separately cloned STEP bytes. Default requires
    * pinned OCCT8; null means no download/evidence must be published. */
   captureCurrentStepEvidence(options?:Readonly<{
+    targetBodyId?:string;
     requiredBackend?:import('./local-plate-client.mjs').PinnedPlateBackend;
   }>):CurrentStepEvidenceCapture|null;
-  evaluate(options?:Readonly<LivePlateEvaluationOptions>):Promise<LocalPlateClientResult>;
+  evaluate(options?:Readonly<LivePlateEvaluationOptions>):Promise<LocalNativeClientResult>;
   /** One consumer operation: model edit, then latest-revision experimental evaluation. */
   applyEditAndEvaluate(
     edit:(history:UndoHistory)=>SessionEdit,

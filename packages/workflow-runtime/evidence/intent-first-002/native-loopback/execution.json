@@ -1,0 +1,8 @@
+{
+  "format": "intuit3d.native-loopback-execution-identity",
+  "version": 1,
+  "workerSha256": "fd9afb79c6f4a33cc249dcdc06a2f3f4c27bffb7799077026fd5c34e17c40b16",
+  "nativeSourceCommit": "e7dd08cc97b13091db48b405744f89f6d8c662eb",
+  "testSourceSha256": "8109b2f8700a043bee5c457d7aad5a1f9410c9cf933326987e2df413f4f29a8c",
+  "authority": "experimental same-engine source/STEP evidence; independent importer remains a separate gate"
+}

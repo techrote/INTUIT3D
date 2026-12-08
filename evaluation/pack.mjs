@@ -72,11 +72,18 @@ function seal() {
   if (existsSync(join(base, manifestName))) fail('Already sealed; use verify, not a silent overwrite');
   materializeWorkspaceLinks();
   const files = inventory();
+  const nativePath = join(base,'native-runtime','NATIVE-MANIFEST.json');
+  const native = existsSync(nativePath) ? JSON.parse(readFileSync(nativePath,'utf8')) : null;
+  if(native && (native.schema!=='intuit3d.windows-native-runtime/v1'||native.sourceCommit!==sourceSha||native.nativeCppExecuted!==true))
+    fail('Packaged native provider is not qualified from this exact source');
   const manifest = {
     schema: 'intuit3d-evaluation-bundle/v1',
     source: { repository: 'techrote/INTUIT3D', commit: sourceSha },
     target: { platform: process.platform, arch: process.arch, node: process.version },
-    provider: 'Default local companion is experimental OCP; no Windows OCCT8 / independent STEP qualification',
+    provider: native ? {backend:'OCCT-cxx-8.0.1',nativeCppExecuted:true,sourceCommit:native.sourceCommit,
+      workerSha256:native.workerSha256,manifestSha256:files['native-runtime/NATIVE-MANIFEST.json'].sha256,
+      authority:'experimental source-matched native execution; independent CAD and owner acceptance remain separate'} :
+      'Default local companion is experimental OCP; no Windows OCCT8 / independent STEP qualification',
     limitations: 'Windows source/startup tests and original Chromium evidence are not Windows Firefox human acceptance',
     lockedDependencies: files['package-lock.json']?.sha256,
     fileCount: Object.keys(files).length,

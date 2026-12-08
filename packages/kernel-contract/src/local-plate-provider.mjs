@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {promises as fs} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join, resolve} from 'node:path';
+import {dirname, join, resolve, isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assessPlateResponse, KernelContractError, parsePlateRequest} from './plate-v1.mjs';
 import {assessOcct8PlateResponse} from './occt8-v1.mjs';
@@ -18,6 +18,9 @@ import {parseOcct8OrthogonalProfileRequest, assessOcct8OrthogonalResponse,
   parseOcct8FlexibleLinearRequest, assessOcct8FlexibleLinearResponse}
   from './occt8-orthogonal-profile-v4.mjs';
 
+import {parseOcct8AnalyticProfileRequest, assessOcct8AnalyticProfileResponse}
+  from './occt8-analytic-profile-v7.mjs';
+
 const DEFAULT_SUPERVISOR = fileURLToPath(new URL('../../../native/run_plate.py', import.meta.url));
 const DEFAULT_OCCT8_SUPERVISOR = fileURLToPath(new URL('../../../native/occt8_bridge.py', import.meta.url));
 const MAX_REPLY_BYTES = 65536;
@@ -26,6 +29,24 @@ const MAX_STEP_BYTES = 32 * 1024 * 1024;
 function unresolved(request, code, reason) {
   return {kind:'unresolved', code, requestId:request.requestId,
     featureId:request.featureId, revision:request.revision, artifact:null, ...(reason ? {reason} : {})};
+}
+
+async function samePrivateArtifact(reported, expected) {
+  // Python resolves real filesystem aliases (including Windows short names),
+  // while path.resolve only rewrites a string. Require the same existing file;
+  // never admit a basename, case-folded guess, or equal-byte substitute.
+  if (typeof reported !== 'string' || !isAbsolute(reported)) return false;
+  try {
+    const [reportedPath, expectedPath] = await Promise.all([
+      fs.realpath(reported), fs.realpath(expected),
+    ]);
+    if (reportedPath !== expectedPath) return false;
+    const [actual, staged] = await Promise.all([
+      fs.stat(reported, {bigint:true}), fs.stat(expected, {bigint:true}),
+    ]);
+    return actual.isFile() && staged.isFile() &&
+      actual.dev === staged.dev && actual.ino === staged.ino;
+  } catch { return false; }
 }
 function revisionOf(readCurrentRevision) {
   const revision = readCurrentRevision();
@@ -125,6 +146,16 @@ export async function runPinnedOcct8FlexibleLinear(requestInput, {
     part21StepAudit:false, crossVersionStepAudit:false});
 }
 
+export async function runPinnedOcct8AnalyticProfile(requestInput, {
+  workerExecutable, nativeSupervisor = DEFAULT_OCCT8_SUPERVISOR, ...options
+} = {}) {
+  if (typeof workerExecutable !== 'string' || !workerExecutable.trim())
+    throw new KernelContractError('pinned C++ workerExecutable path is required');
+  return runLocalPlate(requestInput, {...options, nativeSupervisor, backendKind:'occt8',
+    requestKind:'analytic-profile', workerExecutable:resolve(workerExecutable),
+    part21StepAudit:false, crossVersionStepAudit:false});
+}
+
 async function runLocalPlate(requestInput, {
   readCurrentRevision,
   pythonExecutable = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
@@ -138,7 +169,8 @@ async function runLocalPlate(requestInput, {
   part21StepAudit = true,
   crossVersionStepAudit = false,
 } = {}) {
-  const request = requestKind === 'cut-chain' ?
+  const request = requestKind === 'analytic-profile' ?
+    parseOcct8AnalyticProfileRequest(requestInput) : requestKind === 'cut-chain' ?
     parseOcct8CutRequest(requestInput) :
     requestKind === 'mixed-cut-chain' ?
       parseOcct8MixedCutRequest(requestInput) :
@@ -180,9 +212,9 @@ async function runLocalPlate(requestInput, {
       if (process.platform === 'win32') child.kill('SIGINT');
       else process.kill(-child.pid, 'SIGINT');
     } catch { /* Already exited. */ }
-    // SIGINT lets Python unwind the worker's subprocess-supervision finally.
-    // Escalation prevents an indefinitely hung parent, but Windows tree
-    // cleanup is not qualified as a full native containment guarantee.
+    // POSIX SIGINT lets Python unwind its worker supervision. The pinned
+    // Windows one-shot bridge owns a kill-on-close Job Object established
+    // before native spawn. Other injected supervisors own their containment.
     killTimer ??= setTimeout(() => {
       if (closed) return;
       try {
@@ -248,7 +280,8 @@ async function runLocalPlate(requestInput, {
       return unresolved(request, 'requires_reconciliation');
     let assessment;
     try {
-      assessment = (requestKind === 'cut-chain' ? assessOcct8CutResponse :
+      assessment = (requestKind === 'analytic-profile' ? assessOcct8AnalyticProfileResponse :
+        requestKind === 'cut-chain' ? assessOcct8CutResponse :
         requestKind === 'mixed-cut-chain' ? assessOcct8MixedCutResponse :
         requestKind === 'l-profile-chain' ? assessOcct8LProfileResponse :
         requestKind === 'orthogonal-profile-chain' ? assessOcct8OrthogonalResponse :
@@ -268,7 +301,7 @@ async function runLocalPlate(requestInput, {
     const observed = {source:structuredClone(raw.source),
       stepReadback:raw.stepReadback === null ? null : structuredClone(raw.stepReadback)};
     if (!request.exportStep) return {...assessment, observed, artifact:null};
-    if (resolve(raw.stepPath || '') !== resolve(privateStep))
+    if (!await samePrivateArtifact(raw.stepPath, privateStep))
       return unresolved(request, 'requires_reconciliation', 'native_step_path_mismatch');
 
     // Copy authenticated same-engine artifact into same-filesystem staging,
@@ -342,6 +375,8 @@ async function runLocalPlate(requestInput, {
     signal?.removeEventListener('abort', onAbort);
     if (watchdog) clearTimeout(watchdog);
     if (killTimer) clearTimeout(killTimer);
-    await fs.rm(folder, {recursive:true,force:true});
+    // Job Object teardown can finish just after the Python process close event.
+    // Retry Windows sharing violations briefly; never hide failed cleanup.
+    await fs.rm(folder, {recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 }

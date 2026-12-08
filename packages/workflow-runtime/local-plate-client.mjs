@@ -8,6 +8,8 @@ export const LOCAL_PLATE_CLIENT_VERSION=1;
 export const LOCAL_PLATE_CAPABILITY_FORMAT='intuit3d.local-plate-bridge-capability';
 export const LOCAL_PLATE_CAPABILITY_VERSION=1;
 const MAX_STEP_BYTES=8*1024*1024;
+const BODY_VERIFICATION='occt8_same_engine_step_readback';
+const ID=/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
 // Only pinned backend/version/provenance pairs are admitted. The model never
 // selects an arbitrary provider; even OCCT8+Part21 is experimental authority.
 const PROVIDERS=Object.freeze({
@@ -49,6 +51,7 @@ export async function inspectLocalPlateBridge({
       mode:'cors',credentials:'omit',cache:'no-store',
     });
     envelope=await response.json();
+    if(signal?.aborted)return unresolved('cancelled','native bridge pairing cancelled');
     if(!response.ok)
       return unresolved(envelope?.code||'host_failure',
         envelope?.reason||'local native bridge rejected pairing');
@@ -66,13 +69,15 @@ export async function inspectLocalPlateBridge({
     return unresolved('invalid_host_reply','local native provider identity is unrecognized');
   return Object.freeze({kind:'paired',backend:envelope.backend,
     occtVersion:expected.version,stepVerification:expected.verification,
+    ...(envelope.analyticProfileVersion===7?{analyticProfileVersion:7}:{}),
     exactAuthority:false,independentInteroperability:false});
 }
 
 /** Verify actual bytes before offering a STEP download to the UI. */
 export async function decodeVerifiedLocalStep(step) {
-  if (!step || step.filename!=='plate.step' ||
-      !Object.values(PROVIDERS).some(p=>p.verification===step.verification) ||
+  const permitted=step?.filename==='body.step'?step.verification===BODY_VERIFICATION:
+    step?.filename==='plate.step'&&Object.values(PROVIDERS).some(p=>p.verification===step.verification);
+  if (!step || !permitted ||
       !Number.isSafeInteger(step.bytes) || step.bytes<1 || step.bytes>MAX_STEP_BYTES ||
       !/^[a-f0-9]{64}$/.test(step.sha256||'') ||
       typeof step.base64!=='string' || step.base64.length>4*Math.ceil(MAX_STEP_BYTES/3)+4 ||
@@ -96,10 +101,17 @@ export async function decodeVerifiedLocalStep(step) {
  * current at the moment the UI actually offers the download.
  */
 export async function evaluateLocalPlate({
-  url,token,runtime,readCurrentHistory,cutFeatureId,requestId,
+  url,token,runtime,readCurrentHistory,cutFeatureId,targetBodyId,requestId,
   exportStep=false,signal,fetchImpl=globalThis.fetch,requiredBackend,
 }={}) {
   const endpoint=baseUrl(url);
+  const bodyRoute=targetBodyId!==undefined;
+  if(bodyRoute){
+    if(!ID.test(targetBodyId||''))throw new TypeError('explicit valid target body required');
+    if(requiredBackend!==undefined&&requiredBackend!=='OCCT-cxx-8.0.1')
+      throw new TypeError('analytic body requires pinned OCCT 8.0.1');
+    requiredBackend='OCCT-cxx-8.0.1';
+  }
   if(requiredBackend!==undefined && !Object.hasOwn(PROVIDERS,requiredBackend))
     throw new TypeError('local plate client requires a recognized pinned backend');
   if (!/^[a-f0-9]{64}$/.test(token||'') ||
@@ -122,21 +134,25 @@ export async function evaluateLocalPlate({
     // A pinned-native UI command must NOT silently launch the experimental OCP
     // provider. Check before dispatch, and check the actual reply again below.
     const paired=await inspectLocalPlateBridge({url,token,signal,fetchImpl});
+    if(signal?.aborted)return unresolved('cancelled','request cancelled during native provider pairing');
     if(paired.kind!=='paired') return paired;
     if(paired.backend!==requiredBackend)
       return unresolved('provider_mismatch',
         'paired host is '+paired.backend+', not required '+requiredBackend);
+    if(bodyRoute&&paired.analyticProfileVersion!==7)
+      return unresolved('unsupported_provider','paired pinned host does not provide analytic-profile-v7');
     if(!stillCurrent())
       return unresolved('stale_revision','model edited during native provider pairing');
   }
   let envelope;
   try {
-    const response=await fetchImpl(endpoint+'/v1/plate/evaluate',{
+    const response=await fetchImpl(endpoint+(bodyRoute?'/v1/body/evaluate':'/v1/plate/evaluate'),{
       method:'POST',headers:{'content-type':'application/json','x-intuit3d-token':token},
-      body:JSON.stringify({archive,cutFeatureId,requestId,exportStep}),signal,
+      body:JSON.stringify({archive,...(bodyRoute?{targetBodyId}:{cutFeatureId}),requestId,exportStep}),signal,
       mode:'cors',credentials:'omit',cache:'no-store',
     });
     envelope=await response.json();
+    if(signal?.aborted)return unresolved('cancelled','request cancelled during native evaluation');
     if (!response.ok) {
       return unresolved(envelope?.code||'host_failure',
         envelope?.reason||'local plate host rejected request');
@@ -152,7 +168,7 @@ export async function evaluateLocalPlate({
       envelope.source?.revision!==report.revision ||
       envelope.result?.exactAuthority!==false ||
       envelope.result?.independentInteroperability!==false ||
-      !['unresolved','experimental_plate_evaluated'].includes(envelope.result.kind))
+      !['unresolved',bodyRoute?'experimental_body_evaluated':'experimental_plate_evaluated'].includes(envelope.result.kind))
     return unresolved('invalid_host_reply','host reply has no admissible experimental provenance');
   // Bind host evidence to the exact document bytes, not just project/revision.
   if(!/^[a-f0-9]{64}$/.test(envelope.source?.archiveSha256||'')||
@@ -160,39 +176,51 @@ export async function evaluateLocalPlate({
     return unresolved('invalid_host_reply','source archive digest absent');
   const sourceHash=hashHex(new Uint8Array(
     await crypto.subtle.digest('SHA-256',new TextEncoder().encode(archive))));
+  if(signal?.aborted)return unresolved('cancelled','request cancelled while verifying native source');
   if(sourceHash!==envelope.source.archiveSha256)
     return unresolved('invalid_host_reply','host evaluated a different archive');
   if(!stillCurrent()) return unresolved('stale_revision','model edited while verifying native source');
   if (envelope.result.kind==='unresolved') return envelope.result;
   if (envelope.result.projectId!==report.projectId ||
       envelope.result.revision!==report.revision ||
-      envelope.result.cutFeatureId!==cutFeatureId ||
+      (bodyRoute?envelope.result.targetBodyId!==targetBodyId:envelope.result.cutFeatureId!==cutFeatureId) ||
       envelope.result.requestId!==requestId ||
       (exportStep? !envelope.step : envelope.step!==null))
     return unresolved('invalid_host_reply','host response does not match authored request');
   const provider=PROVIDERS[envelope.result.backend];
+  const verification=bodyRoute?BODY_VERIFICATION:provider?.verification;
+  if(bodyRoute&&(envelope.result.selection?.scope!=='selected_body'||
+    envelope.result.selection.targetBodyId!==targetBodyId||envelope.result.bodyId!==targetBodyId||
+    !Array.isArray(envelope.result.selection.excludedBodyIds)||
+    envelope.result.selection.excludedBodyIds.some(id=>!ID.test(id)||id===targetBodyId)||
+    new Set(envelope.result.selection.excludedBodyIds).size!==envelope.result.selection.excludedBodyIds.length))
+    return unresolved('invalid_host_reply','selected-body export scope is absent or mismatched');
   if(!provider||
       (requiredBackend!==undefined && envelope.result.backend!==requiredBackend)||
       envelope.result.occtVersion!==provider.version||
       (exportStep
-        ? envelope.step?.verification!==provider.verification||
-          envelope.result.artifact?.verification!==provider.verification
+        ? envelope.step?.verification!==verification||
+          envelope.result.artifact?.verification!==verification||
+          envelope.step?.filename!==(bodyRoute?'body.step':'plate.step')
         : envelope.result.artifact!==null))
     return unresolved('invalid_host_reply','native result has mismatched pinned provider provenance');
   let step=null;
   if (exportStep) {
     try {step=await decodeVerifiedLocalStep(envelope.step);}
     catch {return unresolved('invalid_step','STEP payload verification failed');}
-    if(provider===PROVIDERS['OCCT-cxx-8.0.1'] &&
+    if(signal?.aborted)return unresolved('cancelled','request cancelled while verifying STEP bytes');
+    if(envelope.result.artifact?.sha256!==step.sha256||envelope.result.artifact?.bytes!==step.bytes.length)
+      return unresolved('invalid_host_reply','native artifact receipt differs from verified STEP bytes');
+    if(!bodyRoute&&provider===PROVIDERS['OCCT-cxx-8.0.1'] &&
        (envelope.result.part21Audit?.kind!=='part21-plate-structural-v1' ||
         envelope.result.part21Audit.sha256!==step.sha256))
       return unresolved('invalid_host_reply','native Part21 audit does not match verified STEP bytes');
     if (!stillCurrent()) return unresolved('stale_revision','model edited while decoding STEP bytes');
   }
-  return {kind:'experimental_plate_evaluated',source:envelope.source,
+  return {kind:bodyRoute?'experimental_body_evaluated':'experimental_plate_evaluated',source:envelope.source,
     result:envelope.result,step,exactAuthority:false,
     independentInteroperability:false,
-    note:provider===PROVIDERS['OCCT-cxx-8.0.1']
+    note:bodyRoute?'Pinned OCCT8 selected analytic body and same-engine STEP readback; independent interoperability remains separate.':provider===PROVIDERS['OCCT-cxx-8.0.1']
       ? 'Pinned OCCT8 with separate plate-subset Part21 audit; not general STEP interoperability or production exact authority.'
       : 'Experimental Node/OCP only. This is not independent STEP interoperability.'};
 }

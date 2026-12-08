@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "dev:local": "node tooling/dev-local.mjs",
-    "test": "node --experimental-strip-types --test tooling/tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test tooling/tests/*.test.mjs evaluation/*.test.mjs",
     "check:workspace": "node tooling/check-workspace.mjs",
     "check:native": "node tooling/check-workspace.mjs --native",
     "ci": "npm run test && npm run check:workspace",

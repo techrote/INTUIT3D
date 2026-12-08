@@ -1,0 +1,1401 @@
+{
+  "format": "intuit3d.mechanical-topology-native-campaign",
+  "version": 1,
+  "workerSha256": "fd9afb79c6f4a33cc249dcdc06a2f3f4c27bffb7799077026fd5c34e17c40b16",
+  "nativeSourceCommit": "e7dd08cc97b13091db48b405744f89f6d8c662eb",
+  "testSourceSha256": "1bafd5ab3fbaf8b635c53f8c35bf1061f22a46109c01b41708272f766abc4581",
+  "sourceSha256": {
+    "packages/model/src/analytic-topology-reference.ts": "e2bc45d405baf2dc446a8a68b63b65280d2ef23f88e625e3fff53b786a7ee5e9",
+    "packages/workflow-runtime/mechanical-topology.mjs": "92231dc26667959921e6e55185fcda0369611ec6e1ad72d84c8c052d90e22700",
+    "packages/workflow-runtime/analytic-body.mjs": "d79885a904571972a214bdb0771859dd7be020e5e45ce268a0ba1c91988d267e",
+    "packages/workflow-runtime/mechanical-authoring.mjs": "0af02cfc282fb3a2492a6eb02f205690c44597fb066e91dc6dad7d920b883263",
+    "packages/kernel-contract/src/occt8-analytic-profile-v7.mjs": "395c50bf6254731c7ce629bbfb7a3d78f49207176e42c4d160402a27d4e67b7c"
+  },
+  "records": [
+    {
+      "label": "annulus",
+      "revision": 2,
+      "archiveSha256": "9a0c69af1d63663a12433af656f8b7dfab11dcea61582fc2e0144376c871284c",
+      "stepSha256": "ac8cd186df0629a722e6cbdeb5c23fbd5fe8e1a4b7294b73ea71f3d9efff2593",
+      "volumeMm3": 38000.70473782214,
+      "faceCount": 4,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 12,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|extrude.part|void.wall.source.profile:inner",
+          "origin": "inner_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 12,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.upper.source.profile:inner",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 12,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.lower.source.profile:inner",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 12,
+            "zMm": 0
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "radius-trap",
+      "revision": 4,
+      "archiveSha256": "f0361d10bd4c385c5ab11daf7299f3aecebad8a38d2b8279683e101df85fc992",
+      "stepSha256": "3038b8ab91a552ef7916e1e1c626edf530e90dbe54d8bdfecb9a7bcf6b33f955",
+      "volumeMm3": 16336.281798666907,
+      "faceCount": 4,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 35,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [
+        {
+          "featureId": "reference.wall",
+          "status": "observed_support"
+        }
+      ],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 35,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 35,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 35,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|extrude.part|void.wall.source.profile:inner",
+          "origin": "inner_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.upper.source.profile:inner",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.lower.source.profile:inner",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "thickness",
+      "revision": 5,
+      "archiveSha256": "adad57d65799c4057d5012b8e653edf31e52e04cd4f400d97748cb30e38e108e",
+      "stepSha256": "445057cc586e5cfca9dff69401aca192cb48d23d029dcde9bfc3a1e05fb618f7",
+      "volumeMm3": 24504.42269800035,
+      "faceCount": 4,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 35,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [
+        {
+          "featureId": "reference.wall",
+          "status": "observed_support"
+        }
+      ],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 24,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 35,
+            "zmin": 0,
+            "zmax": 24
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 35,
+            "zMm": 24
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 35,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|extrude.part|void.wall.source.profile:inner",
+          "origin": "inner_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 24
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.upper.source.profile:inner",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 24
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.lower.source.profile:inner",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "counterbore-before",
+      "revision": 2,
+      "archiveSha256": "1317fed00c3d4fbb23825c1b0f7a14202ccbbd4e0373c36e68acb21f99962c5f",
+      "stepSha256": "8b9cfae9eb3ef11e4086af11823aeb54731de477bcd9bc1553546c224b2451d0",
+      "volumeMm3": 42021.94333441707,
+      "faceCount": 4,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|extrude.part|void.wall.source.profile:inner",
+          "origin": "inner_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 8,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.upper.source.profile:inner",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.lower.source.profile:inner",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 0
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "counterbore-after",
+      "revision": 6,
+      "archiveSha256": "aa4705d9fa61fd6f8774a1c227e99b708460a43294d13feda4c4ad5a7e5e2030",
+      "stepSha256": "950590b70546568072126e9650fb88665a62489a3806cb15f20aa14fb2245da2",
+      "volumeMm3": 37121.05879481699,
+      "faceCount": 6,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": -1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 18,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [
+        {
+          "featureId": "reference.wall",
+          "status": "observed_support"
+        },
+        {
+          "featureId": "reference.upper-rim",
+          "status": "deleted"
+        }
+      ],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|extrude.part|void.wall.source.profile:inner",
+          "origin": "inner_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 8,
+            "zmin": 0,
+            "zmax": 10
+          }
+        },
+        {
+          "key": "edge|extrude.part|void.lower.source.profile:inner",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|cut.part|cut.wall.tool.profile:outer",
+          "origin": "cut_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 18,
+            "zmin": 10,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.rim.tool.profile:outer",
+          "origin": "cut_rim",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 18,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "face|cut.part|cut.floor",
+          "origin": "cut_floor",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 10,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.floor.edge.tool.profile:outer",
+          "origin": "cut_floor_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 18,
+            "zMm": 10
+          }
+        },
+        {
+          "key": "edge|cut.part|counterbore.inner.source.profile:inner",
+          "origin": "counterbore_inner_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 10
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "blind-pocket",
+      "revision": 4,
+      "archiveSha256": "d07753bed0002808ac3fdeaf26cd2024bd783ad9a1fd177fe475e97d06584f80",
+      "stepSha256": "27dfea13bfd56c4d1d15d6741fc517b423a247d59aec69699617f0353b4f451d",
+      "volumeMm3": 44032.562632714544,
+      "faceCount": 5,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|cut.part|cut.wall.tool.profile:outer",
+          "origin": "cut_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 8,
+            "zmin": 10,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.rim.tool.profile:outer",
+          "origin": "cut_rim",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "face|cut.part|cut.floor",
+          "origin": "cut_floor",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 10,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.floor.edge.tool.profile:outer",
+          "origin": "cut_floor_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 10
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "through-pocket",
+      "revision": 7,
+      "archiveSha256": "337f87933602c521bcfbcfbfb39d44994cc8695a70f19f530c974d6c58432ba1",
+      "stepSha256": "a80adeb0eaaf8c8355fbb65691c2c129ca48f9cc842e188a3c240e38f25b4b10",
+      "volumeMm3": 42021.94333441708,
+      "faceCount": 4,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [
+        {
+          "featureId": "reference.floor",
+          "status": "deleted"
+        }
+      ],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|cut.part|cut.wall.tool.profile:outer",
+          "origin": "cut_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 8,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.rim.tool.profile:outer",
+          "origin": "cut_rim",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 16
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "undo-through",
+      "revision": 9,
+      "archiveSha256": "151d3228e2ecc72b2f3255b3891b388336a70498054369f9f4405bbf6f7dee6a",
+      "stepSha256": "27dfea13bfd56c4d1d15d6741fc517b423a247d59aec69699617f0353b4f451d",
+      "volumeMm3": 44032.562632714544,
+      "faceCount": 5,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [
+        {
+          "featureId": "reference.floor",
+          "status": "requires_reconciliation"
+        }
+      ],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|cut.part|cut.wall.tool.profile:outer",
+          "origin": "cut_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 8,
+            "zmin": 10,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.rim.tool.profile:outer",
+          "origin": "cut_rim",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "face|cut.part|cut.floor",
+          "origin": "cut_floor",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 10,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.floor.edge.tool.profile:outer",
+          "origin": "cut_floor_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 10
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    },
+    {
+      "label": "repaired-floor",
+      "revision": 10,
+      "archiveSha256": "c492b8d593eee38ce04786b113a9d9531a63e5f5192125be25666da08d0c8a4b",
+      "stepSha256": "1bc80a37c9a8107da4bd23ed261b5fbc0b1f1236f24030bb1c700a38990efeff",
+      "volumeMm3": 44032.562632714544,
+      "faceCount": 5,
+      "actualCylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ],
+      "referenceStatuses": [
+        {
+          "featureId": "reference.floor",
+          "status": "pending_native"
+        }
+      ],
+      "roleStatuses": [
+        {
+          "key": "face|extrude.part|surface.top",
+          "origin": "top_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 16,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "face|extrude.part|surface.bottom",
+          "origin": "bottom_face",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 0,
+            "normalZ": -1
+          }
+        },
+        {
+          "key": "face|extrude.part|wall.source.profile:outer",
+          "origin": "outer_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 30,
+            "zmin": 0,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|upper.source.profile:outer",
+          "origin": "upper_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "edge|extrude.part|lower.source.profile:outer",
+          "origin": "lower_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "id": "source.profile:outer",
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 30,
+            "zMm": 0
+          }
+        },
+        {
+          "key": "face|cut.part|cut.wall.tool.profile:outer",
+          "origin": "cut_wall",
+          "status": "observed_support",
+          "observedCandidateCount": 1,
+          "sourceGeometry": {
+            "kind": "cylindrical_support",
+            "x": 0,
+            "y": 0,
+            "radius": 8,
+            "zmin": 10,
+            "zmax": 16
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.rim.tool.profile:outer",
+          "origin": "cut_rim",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 16
+          }
+        },
+        {
+          "key": "face|cut.part|cut.floor",
+          "origin": "cut_floor",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "plane",
+            "zMm": 10,
+            "normalZ": 1
+          }
+        },
+        {
+          "key": "edge|cut.part|cut.floor.edge.tool.profile:outer",
+          "origin": "cut_floor_edge",
+          "status": "source_only",
+          "observedCandidateCount": 0,
+          "sourceGeometry": {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radiusMm": 8,
+            "zMm": 10
+          }
+        }
+      ],
+      "coverage": "cylindrical_support_signatures_only",
+      "completeFaceIdentity": false,
+      "edgeIdentity": false
+    }
+  ],
+  "directNativeExecutions": 9,
+  "semanticSourcesReopened": true,
+  "coverage": "source-owned cylindrical support signatures, source continuity and explicit reference repair only",
+  "completeFaceIdentity": false,
+  "edgeIdentity": false,
+  "independentInteroperability": false,
+  "caveats": [
+    "Native cylindrical supports do not observe trimming or face ancestry.",
+    "Plane and edge roles remain source-only; no full face/edge inventory exists.",
+    "Split/merge equality is tested with synthetic matcher data; coincident-arc native requests stay refused.",
+    "STEP hashes bind original provider bytes; independent importer qualification is separate."
+  ]
+}
