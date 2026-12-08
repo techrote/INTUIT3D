@@ -75,6 +75,13 @@ jobs:
           $env:INTUIT3D_OCCT8_WORKER = Join-Path $env:RUNNER_TEMP 'native-evidence/qualification/native-runtime/bin/intuit3d_occt8_plate.exe'
           python -m unittest discover -s native/tests -p test_occt8_analytic_contract.py -k real_unicode -v
           if ($LASTEXITCODE -ne 0) { throw 'Actual Windows Unicode native I/O failed' }
+      - name: Verify Windows Job Object descendants and fail-closed containment setup
+        shell: pwsh
+        run: |
+          python -m unittest discover -s native/tests -p test_process_supervision.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Windows supervisor descendant teardown failed' }
+          python -m unittest discover -s native/tests -p test_occt8_cli_containment.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned CLI containment setup refusal failed' }
       - name: Observe actual Windows native child cancellation deadline crash and recovery
         shell: pwsh
         run: |

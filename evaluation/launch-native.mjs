@@ -10,14 +10,32 @@ const root=realpathSync(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const ensure=(ok,message)=>{if(!ok)throw Error('Portable native launch: '+message);};
 
+function checkedPackageFile(packageRoot,seal,name){
+  const expected=seal.files?.[name];ensure(expected&&/^[a-f0-9]{64}$/.test(expected.sha256),'unsealed file '+name);
+  const bytes=readFileSync(join(packageRoot,name));ensure(hash(bytes)===expected.sha256,'packaged file changed: '+name);return bytes;
+}
+
+/** Content-only guard, also testable without claiming Windows native execution. */
+export function verifyPackagedApplicationFiles(packageRoot,seal){
+  const names=Object.keys(seal.files??{}).filter(name=>name.startsWith('apps/'));
+  // The first launch still has copied node_modules/@intuit3d workspaces. Verify
+  // the actual application that link-workspaces will make those aliases use,
+  // including Vite configuration and scripts outside src/ and dist/.
+  for(const required of ['apps/web/package.json','apps/web/index.html','apps/web/vite.config.ts',
+    'apps/web/scripts/local-native-host.mjs','apps/web/scripts/mechanical-workbench-smoke.mjs'])
+    ensure(names.includes(required),'unsealed application entry '+required);
+  for(const name of names){
+    ensure(!name.includes('\\')&&name.split('/').every(part=>part&&part!=='.'&&part!=='..'),'unsafe application path');
+    checkedPackageFile(packageRoot,seal,name);
+  }
+  return {checkedFiles:names.length};
+}
+
 export function nativePackageEnvironment(){
   ensure(process.platform==='win32'&&process.arch==='x64','requires Windows x64; no cross-platform qualification implied');
   const seal=JSON.parse(readFileSync(join(root,'EVALUATION-MANIFEST.json'),'utf8'));
   ensure(seal.schema==='intuit3d-evaluation-bundle/v1'&&/^[a-f0-9]{40}$/.test(seal.source?.commit||''),'missing exact source seal');
-  const checked=name=>{
-    const expected=seal.files?.[name];ensure(expected&&/^[a-f0-9]{64}$/.test(expected.sha256),'unsealed file '+name);
-    const path=join(root,name),bytes=readFileSync(path);ensure(hash(bytes)===expected.sha256,'packaged file changed: '+name);return bytes;
-  };
+  const checked=name=>checkedPackageFile(root,seal,name);
   const runtime=JSON.parse(checked('runtime/PORTABLE-RUNTIMES.json'));
   ensure(runtime.schema==='intuit3d.portable-runtimes/v1'&&runtime.platform==='win32'&&runtime.arch==='x64','wrong runtime platform');
   const paths=Object.keys(runtime.files).sort();ensure(paths.length>50&&paths.length<10000,'unbounded runtime inventory');
@@ -37,7 +55,8 @@ export function nativePackageEnvironment(){
   ensure(realpathSync(process.execPath)===node,'launch with the bundled Node executable');
   assertWindowsX64Image(checked('runtime/node/node.exe'),'bundled Node');assertWindowsX64Image(checked('runtime/python/python.exe'),'bundled Python');
   // Source-bound native adapter and semantic code must match the same package.
-  for(const name of Object.keys(seal.files))if(/^(native\/|packages\/|tooling\/|evaluation\/|node_modules\/|apps\/web\/(src|dist)\/)/.test(name)||
+  verifyPackagedApplicationFiles(root,seal);
+  for(const name of Object.keys(seal.files))if(/^(native\/|packages\/|tooling\/|evaluation\/|node_modules\/)/.test(name)||
     name==='package.json'||name==='package-lock.json')checked(name);
   const manifestPath=realpathSync(join(root,'native-runtime/NATIVE-MANIFEST.json'));
   const manifest=JSON.parse(checked('native-runtime/NATIVE-MANIFEST.json'));
