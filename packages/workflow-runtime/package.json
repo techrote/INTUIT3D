@@ -31,6 +31,10 @@
     "./nonocct-step-probe": {
       "types": "./nonocct-step-probe.d.mts",
       "node": "./nonocct-step-probe.mjs"
+    },
+    "./mechanical-authoring/v1": {
+      "types": "./mechanical-authoring.d.mts",
+      "default": "./mechanical-authoring.mjs"
     }
   },
   "types": "./index.d.mts",

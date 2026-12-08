@@ -8,6 +8,7 @@ import {setSelectedEdgeHoles, inspectSelectedEdgeHolePlacement} from '@intuit3d/
 import {editSelectedProfileHole as authorProfileHole, inspectSelectedProfileHoleAuthoring} from '@intuit3d/sketch/selected-profile-hole-authoring/v1';
 import {editSelectedProfileHoleLayout as authorProfileHoleLayout, inspectSelectedProfileHoleLayout as inspectProfileHoleLayout} from '@intuit3d/sketch/selected-profile-hole-layout/v1';
 import {serializeSketch} from '@intuit3d/sketch';
+import {admitSelectedAnalyticProfile} from '@intuit3d/sketch/analytic-profile/v1';
 import {createClosedContour,editClosedContourVertices,dragClosedContourVertex,inspectClosedContour} from '@intuit3d/sketch/closed-contour-authoring/v1';
 import {proposeSelectedPlateProfile} from '@intuit3d/sketch/selected-profile/v1';
 import {insertClosedContourTab,editTabbedContourVertex,inspectTabbedClosedContour}
@@ -111,6 +112,13 @@ export function createWorkflowRuntime(services) {
           continue;
         }
         try {
+          if(Object.hasOwn(payload,'analyticProfileSelection')){
+            const admitted=admitSelectedAnalyticProfile(payload.sketch,payload.analyticProfileSelection);
+            evaluated.set(id,{status:'analytic_profile_only',scalarStatus,solveStatus:'solved',
+              profile:admitted.profile,sketchSignature:admitted.sourceSignature,diagnostics:[],
+              evidence:'sketch_analytic_only'});
+            continue;
+          }
           const source = sketch.validateSketch(payload.sketch);
           const solved = sketch.solveSketch(source);
           if (solved.status !== 'solved') {
