@@ -156,6 +156,11 @@ def separate(a,b):
     c,r=(a,b) if a['kind']=='circle' else (b,a)
     return math.hypot(max(0,abs(c['x']-r['x'])-r['width']/2),max(0,abs(c['y']-r['y'])-r['depth']/2))>c['radius']+EPS
 
+def enclosed_profile_void(profile,cut):
+    # Exact semantic coincidence, never an inferred/fuzzy centre match.
+    if cut['kind']!='circle' or profile['thickness']-cut['cutDepthMm']<EPS:return None
+    return next((h for h in profile['holes'] if h['x']==cut['x'] and h['y']==cut['y'] and cut['radius']>h['radiusMm']+EPS),None)
+
 def contained(boundary,c):
     if not inside(boundary,(c['x'],c['y'])):return False
     if c['kind']=='circle':return all(curve_distance((c['x'],c['y']),e)>c['radius']+EPS for e in boundary)
@@ -180,7 +185,7 @@ def validate_analytic_request(q):
     for h in p['holes']:
         fields(h,('id','x','y','radiusMm'),'hole');identity(h['id'],'hole');require(h['id'] not in ids,'duplicate semantic ID');ids.add(h['id'])
         number(h['x'],'hole x');number(h['y'],'hole y');number(h['radiusMm'],'hole radius',True)
-        c={'kind':'circle','x':h['x'],'y':h['y'],'radius':h['radiusMm']}
+        c={'kind':'circle','x':h['x'],'y':h['y'],'radius':h['radiusMm'],'voidId':h['id']}
         require(contained(p['boundary'],c) and all(separate(c,a) for a in all_shapes),'hole outside, overlapping or touching');all_shapes.append(c)
     for c in q['cuts']:
         fields(c,('featureId','kind','x','y','radius','cutDepthMm') if c.get('kind')=='circle' else ('featureId','kind','x','y','width','depth','cutDepthMm'),'cut')
@@ -188,7 +193,8 @@ def validate_analytic_request(q):
         require(c['kind'] in ('circle','rectangle'),'cut kind');number(c['x'],'cut x');number(c['y'],'cut y');number(c['cutDepthMm'],'cut depth',True);require(c['cutDepthMm']<=p['thickness'],'depth exceeds stock')
         if c['kind']=='circle':number(c['radius'],'cut radius',True)
         else:number(c['width'],'cut width',True);number(c['depth'],'cut height',True)
-        require(contained(p['boundary'],c) and all(separate(c,a) for a in all_shapes),'cut outside, overlapping or touching');all_shapes.append(c)
+        enclosed=enclosed_profile_void(p,c)
+        require(contained(p['boundary'],c) and all((enclosed and a.get('voidId')==enclosed['id']) or separate(c,a) for a in all_shapes),'cut outside, overlapping or touching');all_shapes.append(c)
     require(g['area']-sum(math.pi*h['radiusMm']**2 for h in p['holes'])>EPS,'nonpositive material')
     return q
 
@@ -198,7 +204,8 @@ def expected_analytic_metrics(q):
     volume=area*t;surface=2*area+perimeter*t;faces=len(p['boundary'])+2+len(p['holes'])
     cylinders=[{'x':c['center']['x'],'y':c['center']['y'],'radius':c['radiusMm']} for c in p['boundary'] if c['kind']!='line']+[{'x':h['x'],'y':h['y'],'radius':h['radiusMm']} for h in p['holes']]
     for c in q['cuts']:
-        circular=c['kind']=='circle';a=math.pi*c['radius']**2 if circular else c['width']*c['depth'];per=TAU*c['radius'] if circular else 2*(c['width']+c['depth'])
+        enclosed=enclosed_profile_void(p,c);inner=enclosed['radiusMm'] if enclosed else 0
+        circular=c['kind']=='circle';a=math.pi*(c['radius']**2-inner**2) if circular else c['width']*c['depth'];per=TAU*(c['radius']-inner) if circular else 2*(c['width']+c['depth'])
         volume-=a*c['cutDepthMm'];surface+=per*c['cutDepthMm'];faces+=(1 if circular else 4)+(0 if c['cutDepthMm']==t else 1)
         if c['cutDepthMm']==t:surface-=2*a
         if circular:cylinders.append({'x':c['x'],'y':c['y'],'radius':c['radius']})
@@ -207,7 +214,7 @@ def expected_analytic_metrics(q):
 
 def validate_analytic_result(q,r):
     fields(r,('protocol','requestId','featureId','revision','backend','occtVersion','status','units','source','stepReadback','stepWritten'),'response')
-    require(all(r[k]==q[k] for k in ('protocol','requestId','featureId','revision','units')) and r['backend']=='OCCT-cxx-8.0.1' and r['occtVersion']=='8.0.1' and r['status']=='validated_exact' and r['stepWritten']==q['exportStep'],'source/version fence')
+    require(all(r[k]==q[k] for k in ('protocol','requestId','featureId','revision','units')) and r['backend']=='OCCT-cxx-8.0.1' and r['occtVersion']=='8.0.1' and r['status']=='validated_exact' and type(r['revision']) is int and type(r['stepWritten']) is bool and r['stepWritten']==q['exportStep'],'source/version fence')
     e=expected_analytic_metrics(q)
     for label in ('source','stepReadback') if q['exportStep'] else ('source',):
         m=fields(r[label],('valid','solidCount','shellCount','faceCount','volumeMm3','surfaceAreaMm2','boundsMm','cylindricalWalls'),label)
@@ -215,7 +222,7 @@ def validate_analytic_result(q,r):
         fields(m['boundsMm'],e['boundsMm'],label+' bounds');require(all(near(m['boundsMm'][k],v) for k,v in e['boundsMm'].items()),label+' displaced bounds')
         require(isinstance(m['cylindricalWalls'],list) and len(m['cylindricalWalls'])==len(e['cylindricalWalls']),label+' cylinder count')
         for a,b in zip(m['cylindricalWalls'],e['cylindricalWalls']):
-            fields(a,('x','y','radius','axisZ'),'cylinder');require(all(near(a[k],b[k]) for k in ('x','y','radius')) and near(abs(a['axisZ']),1),label+' displaced cylinder')
+            fields(a,('x','y','radius','axisZ'),'cylinder');require(all(near(a[k],b[k]) for k in ('x','y','radius')) and type(a['axisZ']) in (int,float) and near(abs(a['axisZ']),1),label+' displaced cylinder')
     require(q['exportStep'] or r['stepReadback'] is None,'unrequested STEP')
     return r
 

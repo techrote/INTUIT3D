@@ -44,6 +44,14 @@ bool separate(const RectCut& a,const RectCut& b){
  const auto& c=a.circular?a:b;const auto& r=a.circular?b:a;
  return std::hypot(std::max(0.0,std::abs(c.x-r.x)-r.width/2),std::max(0.0,std::abs(c.y-r.y)-r.depth/2))>c.width+contact_uncertainty;
 }
+// The only admitted overlap is an exact concentric blind enlargement of an
+// existing profile void. All offset, partial and through overlaps stay refused.
+const Void* enclosed_void(const Intent& q,const RectCut& cut){
+ if(!cut.circular||q.thickness-cut.cut_depth<contact_uncertainty)return nullptr;
+ for(const auto& h:q.holes)
+  if(h.x==cut.x&&h.y==cut.y&&cut.width>h.r+contact_uncertainty)return &h;
+ return nullptr;
+}
 Intent read(const std::filesystem::path& path){
  std::ifstream in(path);Intent q;std::string magic;int export_flag=-1,curve_count=-1,hole_count=-1,cut_count=-1;
  require(bool(in>>magic>>q.request_id>>q.body_id>>q.revision>>export_flag>>q.profile_id>>q.thickness>>curve_count>>hole_count>>cut_count),"truncated request");
@@ -82,7 +90,8 @@ Intent read(const std::filesystem::path& path){
  for(int i=0;i<cut_count;++i){
   RectCut c;char kind=0;require(bool(in>>c.id>>kind>>c.x>>c.y>>c.width>>c.depth>>c.cut_depth)&&id_ok(c.id)&&semantic_ids.insert(c.id).second&&(kind=='C'||kind=='R'),"cut header/identity");c.circular=kind=='C';
   require(finite(c.x)&&finite(c.y)&&dimension(c.width)&&dimension(c.cut_depth)&&c.cut_depth<=q.thickness&&(c.circular?c.depth==0:dimension(c.depth)),"cut dimensions");
-  for(const auto& previous:footprints) { require(separate(previous,c),"cut intersects/touches prior material removal"); }
+  const auto* enclosed=enclosed_void(q,c);
+  for(const auto& previous:footprints) { require((enclosed&&previous.id==enclosed->id)||separate(previous,c),"cut intersects/touches prior material removal"); }
   footprints.push_back(c);q.cuts.push_back(c);
  }
  double material_area=q.area;for(const auto& h:q.holes)material_area-=pi*h.r*h.r;require(material_area>contact_uncertainty,"nonpositive material area");
@@ -125,7 +134,11 @@ TopoDS_Shape construct(const Intent& q){
  for(const auto& h:q.holes){auto wire=circle_wire(h.x,h.y,h.r);contained(base,wire,h.x,h.y);wire.Reverse();builder.Add(wire);}
  builder.Build();require(builder.IsDone()&&BRepCheck_Analyzer(builder.Face(),true).IsValid(),"invalid face with internal voids");
  const auto face=builder.Face();
- for(const auto& c:q.cuts)contained(face,footprint_wire(c),c.x,c.y);
+ // MakeFace.Add shares its face TShape; retain an independently built outer
+ // face for counterbore containment so the centre is not classified in a void.
+ BRepBuilderAPI_MakeFace outer_containment(outer,true);
+ require(outer_containment.IsDone(),"counterbore outer containment face");
+ for(const auto& c:q.cuts)contained(enclosed_void(q,c)?outer_containment.Face():face,footprint_wire(c),c.x,c.y);
  BRepPrimAPI_MakePrism prism(face,gp_Vec(0,0,q.thickness),false,true);require(prism.IsDone(),"extrusion");TopoDS_Shape result=prism.Shape();
  for(const auto& c:q.cuts){
   const auto tool=c.circular?BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(c.x,c.y,q.thickness-c.cut_depth),gp_Dir(0,0,1)),c.width,c.cut_depth).Shape():BRepPrimAPI_MakeBox(gp_Pnt(c.x-c.width/2,c.y-c.depth/2,q.thickness-c.cut_depth),c.width,c.depth,c.cut_depth).Shape();
@@ -142,7 +155,7 @@ void validate(const Intent& q,const Physical& p){
  for(const auto& c:q.curves)if(c.kind!='L')cylinders.push_back({c.center.x,c.center.y,c.radius});
  for(const auto& h:q.holes){area-=pi*h.r*h.r;perimeter+=tau*h.r;cylinders.push_back({h.x,h.y,h.r});}
  double volume=area*q.thickness,surface=2*area+perimeter*q.thickness;
- for(const auto& c:q.cuts){const double footprint=c.circular?pi*c.width*c.width:c.width*c.depth;const double wall=c.circular?tau*c.width:2*(c.width+c.depth);volume-=footprint*c.cut_depth;surface+=wall*c.cut_depth;if(c.cut_depth==q.thickness)surface-=2*footprint;faces+=(c.circular?1:4)+(c.cut_depth==q.thickness?0:1);if(c.circular)cylinders.push_back({c.x,c.y,c.width});}
+ for(const auto& c:q.cuts){const auto* enclosed=enclosed_void(q,c);const double inner=enclosed?enclosed->r:0;const double footprint=c.circular?pi*(c.width*c.width-inner*inner):c.width*c.depth;const double wall=c.circular?tau*(c.width-inner):2*(c.width+c.depth);volume-=footprint*c.cut_depth;surface+=wall*c.cut_depth;if(c.cut_depth==q.thickness)surface-=2*footprint;faces+=(c.circular?1:4)+(c.cut_depth==q.thickness?0:1);if(c.circular)cylinders.push_back({c.x,c.y,c.width});}
  require(m.valid&&m.solids==1&&m.shells==1&&m.faces==faces&&near(m.volume,volume)&&near(m.area,surface),"physical topology/mass differs from semantic intent");
  require(near(p.xmin,q.xmin)&&near(p.xmax,q.xmax)&&near(p.ymin,q.ymin)&&near(p.ymax,q.ymax)&&near(p.zmin,0)&&near(p.zmax,q.thickness),"physical bounds differ from semantic intent");
  std::sort(cylinders.begin(),cylinders.end(),[](const Hole& a,const Hole& b){return std::tie(a.x,a.y,a.r)<std::tie(b.x,b.y,b.r);});require(cylinders.size()==m.holes.size(),"cylindrical wall count differs");

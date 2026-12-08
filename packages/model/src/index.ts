@@ -299,6 +299,17 @@ export function featureTimelineOf(input: ProjectDocument): readonly {
   }));
 }
 
+/** Last authored semantic snapshots, including removed features. Geometry is
+ * never reconstructed from tombstones; consumers can explain broken references
+ * and offer explicit repair without losing the original source identity. */
+export function featureSnapshotsOf(input: ProjectDocument): readonly {
+  readonly feature: Feature;
+  readonly active: boolean;
+}[] {
+  const { slots, order } = replayState(parseProject(input).journal);
+  return order.map((id) => ({ feature: slots.get(id)!.feature, active: slots.get(id)!.active }));
+}
+
 /** Build an empty v1 authoritative document. */
 export function newProject(projectId: SemanticId): ProjectDocument {
   return { format: PROJECT_FORMAT, schemaVersion: SCHEMA_VERSION, projectId: semanticId(projectId, 'projectId'), revision: 0, journal: [] };

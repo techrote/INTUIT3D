@@ -5,6 +5,7 @@ use anvil_step::{import, Mesh};
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::io::{BufWriter, Write};
 
 fn fail(reason: &str) -> ! { eprintln!("NOT_QUALIFIED: {reason}"); std::process::exit(3) }
 fn number(s: &str) -> f64 {
@@ -976,7 +977,52 @@ fn witness_3d(args:&[String]) {
         rays.len(),triangle_count,volume,surface);
 }
 
+// Derived preview only. The original STEP is independently imported again;
+// this never substitutes a mesh for the native B-rep or witness acceptance.
+fn mesh_stl(args: &[String]) {
+    if args.len()!=4 { fail("usage: --mesh-stl INPUT.step NEW_OUTPUT.stl"); }
+    let source=fs::read_to_string(&args[2]).unwrap_or_else(|_|fail("cannot read original STEP for preview"));
+    let cad=import(&source).unwrap_or_else(|e|fail(&format!("independent preview import failed: {e}")));
+    if !matches!(cad.length_unit.as_str(),"millimetre"|"millimeter") ||
+       cad.bodies.len()!=1 || !cad.bodies[0].solid || cad.bodies[0].exact.is_none() || !cad.warnings.is_empty() {
+        fail("preview requires precisely one exact solid in mm and no import warnings");
+    }
+    let mesh=&cad.bodies[0].mesh;
+    let mut oriented:HashMap<(u32,u32),usize>=HashMap::new();
+    let mut triangles=Vec::new();
+    for tri in mesh.faces.iter().flat_map(|f| &f.triangles) {
+        let a=point(mesh,tri[0]);let b=point(mesh,tri[1]);let c=point(mesh,tri[2]);
+        if !a.iter().chain(b.iter()).chain(c.iter()).all(|v|v.is_finite()) {fail("nonfinite preview vertex");}
+        let n=witness_cross(witness_sub(b,a),witness_sub(c,a));
+        let length=witness_dot(n,n).sqrt();
+        if !length.is_finite()||length<=0.0 {fail("degenerate preview triangle");}
+        triangles.push(([n[0]/length,n[1]/length,n[2]/length],[a,b,c]));
+        for k in 0..3 {*oriented.entry((tri[k],tri[(k+1)%3])).or_default()+=1;}
+    }
+    if triangles.len()<4 || oriented.iter().any(|((a,b),n)|*n!=1||oriented.get(&(*b,*a))!=Some(&1)) {
+        fail("preview triangulation is not closed and consistently oriented");
+    }
+    let file=fs::OpenOptions::new().write(true).create_new(true).open(&args[3])
+        .unwrap_or_else(|_|fail("preview output already exists or cannot be created"));
+    let mut output=BufWriter::new(file);
+    let write_result=(||->std::io::Result<()>{
+        writeln!(output,"solid intuit3d_independent_step_preview")?;
+        for (normal,vertices) in &triangles {
+            writeln!(output," facet normal {:.17e} {:.17e} {:.17e}\n  outer loop",normal[0],normal[1],normal[2])?;
+            for p in vertices {writeln!(output,"   vertex {:.17e} {:.17e} {:.17e}",p[0],p[1],p[2])?;}
+            writeln!(output,"  endloop\n endfacet")?;
+        }
+        writeln!(output,"endsolid intuit3d_independent_step_preview")?;
+        output.flush()
+    })();
+    if write_result.is_err(){fail("cannot write complete independent preview");}
+    println!("DERIVED_MESH_WRITTEN solids=1 imported_exact=true warnings=0 triangles={}",triangles.len());
+}
+
 fn main() {
+    if env::args().nth(1).as_deref()==Some("--mesh-stl") {
+        mesh_stl(&env::args().collect::<Vec<_>>()); return;
+    }
     if env::args().nth(1).as_deref()==Some("--witness-3d") {
         witness_3d(&env::args().collect::<Vec<_>>()); return;
     }

@@ -36,6 +36,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -50,6 +53,11 @@ jobs:
         env:
           INTUIT3D_HANDLE_ARTIFACTS: browser-evidence-handles
         run: npm run test:browser:handles --workspace @intuit3d/web
+      - name: Author and retrospectively repair mechanical bodies with ordinary Chromium input
+        if: ${{ !cancelled() }}
+        env:
+          INTUIT3D_MECHANICAL_ARTIFACTS: apps/web/browser-evidence-mechanical
+        run: node apps/web/scripts/mechanical-workbench-smoke.mjs
       # Keep original screenshots even when a later pointer regression fails.
       # The failing test remains a required, red browser qualification gate.
       - name: Preserve original same-source browser screenshots
@@ -60,6 +68,7 @@ jobs:
           path: |
             browser-evidence/
             apps/web/browser-evidence-handles/
+            apps/web/browser-evidence-mechanical/
           if-no-files-found: error
           retention-days: 14
 
@@ -74,6 +83,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

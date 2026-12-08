@@ -27,3 +27,29 @@ export function editMechanicalBody(history:UndoHistory,request:EditMechanicalBod
 export function appendMechanicalCut(history:UndoHistory,request:AppendMechanicalCutRequest,services:MechanicalServices):MechanicalAuthoringResult;
 export function editMechanicalCut(history:UndoHistory,request:EditMechanicalCutRequest,services:MechanicalServices):MechanicalAuthoringResult;
 export function inspectMechanicalBodies(history:UndoHistory,services:MechanicalServices):MechanicalBodyInspection[];
+export interface MechanicalProfileRepairSubject {bodyId:string;consumerFeatureId:string}
+export interface MechanicalProfileRepairCandidate {sketchFeatureId:string;shape:MechanicalShape|null;
+  sketchSignature:string|null;eligible:boolean;diagnostics:string[]}
+export interface MechanicalProfileRepairInspection extends MechanicalProfileRepairSubject {
+  originalSketchFeatureId:string;profileKind:MechanicalShape['kind'];lastAuthoredShape:MechanicalShape|null;
+  sourceState:'ready'|'invalid'|'removed'|'missing';dependentFeatureIds:string[];sourceFence:string;
+  status:'not_needed'|'repair_required'|'ambiguous';candidates:MechanicalProfileRepairCandidate[];
+  diagnostics:string[];exactAuthority:false;
+}
+export interface CreateMechanicalProfileCandidateRequest extends MechanicalRequest,MechanicalProfileRepairSubject {
+  sketchFeatureId:string;shape:MechanicalShape;
+}
+export interface RepairMechanicalProfileRequest extends MechanicalRequest,MechanicalProfileRepairSubject {
+  sourceFence:string;replacementSketchFeatureId:string;expectedReplacementSignature:string;
+}
+export interface RemoveMechanicalProfileSourceRequest extends MechanicalRequest,MechanicalProfileRepairSubject {
+  sourceFence:string;confirmedDependentFeatureIds:string[];
+}
+export function inspectMechanicalProfileRepair(history:UndoHistory,subject:MechanicalProfileRepairSubject,
+  services:MechanicalServices):MechanicalProfileRepairInspection;
+export function createMechanicalProfileCandidate(history:UndoHistory,request:CreateMechanicalProfileCandidateRequest,
+  services:MechanicalServices):MechanicalAuthoringResult;
+export function repairMechanicalProfile(history:UndoHistory,request:RepairMechanicalProfileRequest,
+  services:MechanicalServices):MechanicalAuthoringResult;
+export function removeMechanicalProfileSource(history:UndoHistory,request:RemoveMechanicalProfileSourceRequest,
+  services:MechanicalServices):MechanicalAuthoringResult;

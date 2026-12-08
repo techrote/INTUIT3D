@@ -1,5 +1,5 @@
 /** Mechanical authoring over the one INTENT journal and actual SKETCH constraints. */
-import {featuresOf,planProject} from '@intuit3d/model';
+import {featuresOf,featureSnapshotsOf,planProject} from '@intuit3d/model';
 import {inspectBodyCutChain} from '@intuit3d/model/body-cut-chain';
 import {createMechanicalProfile,inspectMechanicalProfile,normalizeMechanicalShape}
   from '@intuit3d/sketch/analytic-profile/v1';
@@ -8,6 +8,9 @@ const ID=/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
 const fail=message=>{throw new TypeError('mechanical authoring: '+message);};
 const id=(value,label)=>{if(typeof value!=='string'||!ID.test(value))fail('invalid '+label);return value;};
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
+const AUTHORING_FORMAT='intuit3d.mechanical-feature-authoring';
+const REPLACEMENT_FORMAT='intuit3d.mechanical-profile-replacement';
+const authoring=kind=>({format:AUTHORING_FORMAT,version:1,profileKind:kind});
 const status=(report,featureId)=>report.features.find(f=>f.featureId===featureId);
 function context(history,request,{runtime}={}){
   if(typeof runtime?.commit!=='function'||typeof runtime?.inspect!=='function'||typeof runtime?.diff!=='function')
@@ -71,7 +74,8 @@ export function createMechanicalBody(history,request,services){
   const next=runtime.commit(history,[
     created(request.eventPrefix+'.sketch',{id:sketchFeatureId,kind:'sketch',dependsOn:[],writeTargets:[],payload:sketchPayload(profile)}),
     created(request.eventPrefix+'.extrude',{id:extrudeFeatureId,kind:'extrude',dependsOn:[sketchFeatureId],writeTargets:[bodyId],
-      payload:{name:request.name.trim(),sourceSketchId:sketchFeatureId,thicknessMm,units:'mm',frame:'local_xy',operation:'new_body'}}),
+      payload:{name:request.name.trim(),sourceSketchId:sketchFeatureId,thicknessMm,units:'mm',frame:'local_xy',operation:'new_body',
+        mechanicalAuthoring:authoring(profile.shape.kind)}}),
   ],request.expectedRevision);
   if(status(runtime.inspect(next),extrudeFeatureId)?.status!=='preview_only')fail('new semantic body did not produce an admitted analytic preview');
   return committed(history,next,runtime,bodyId);
@@ -108,7 +112,8 @@ export function appendMechanicalCut(history,request,services){
     created(request.eventPrefix+'.sketch',{id:request.sketchFeatureId,kind:'sketch',dependsOn:[],writeTargets:[],payload:sketchPayload(profile)}),
     created(request.eventPrefix+'.cut',{id:request.cutFeatureId,kind:'cut',dependsOn:[request.afterBodyWriterId,request.sketchFeatureId],
       writeTargets:[request.bodyId],payload:{sourceSketchId:request.sketchFeatureId,targetBodyId:request.bodyId,
-        units:'mm',frame:'local_xy',operation:'subtract',extent:cutExtent}}),
+        units:'mm',frame:'local_xy',operation:'subtract',extent:cutExtent,
+        mechanicalAuthoring:authoring(profile.shape.kind)}}),
   ],request.expectedRevision);
   const plan=planProject(next.document);
   if(plan.features.find(f=>f.feature.id===request.cutFeatureId)?.status!=='ready')fail('cut dependency contract refused');
@@ -136,10 +141,12 @@ export function editMechanicalCut(history,request,services){
 /** Returns current semantic state only. An invalid source remains visible with a null preview. */
 export function inspectMechanicalBodies(history,{runtime}={}){
   if(typeof runtime?.inspect!=='function')fail('runtime inspection required');
-  const features=featuresOf(history.document),report=runtime.inspect(history),byId=new Map(features.map(f=>[f.id,f]));
+  const features=featuresOf(history.document),report=runtime.inspect(history),byId=new Map(features.map(f=>[f.id,f])),
+    snapshots=new Map(featureSnapshotsOf(history.document).map(s=>[s.feature.id,s]));
   const inspectSource=source=>{try{return {...sourceInspection(source),error:null};}catch(e){return {shape:null,sourceSignature:null,error:String(e.message||e)};}};
   return features.filter(f=>f.kind==='extrude'&&f.writeTargets.length===1&&
-    byId.get(f.payload.sourceSketchId)?.payload?.mechanicalProfile).map(base=>{
+    (f.payload.mechanicalAuthoring?.format===AUTHORING_FORMAT||
+      snapshots.get(f.payload.sourceSketchId)?.feature.payload?.mechanicalProfile)).map(base=>{
     const bodyId=base.writeTargets[0],source=byId.get(base.payload.sourceSketchId),s=inspectSource(source),current=status(report,base.id);
     const chain=inspectBodyCutChain(history.document,bodyId),diagnostics=[...(current?.diagnostics??[])];
     if(s.error)diagnostics.push(s.error);
@@ -153,11 +160,134 @@ export function inspectMechanicalBodies(history,{runtime}={}){
           profile:sourceState?.status==='analytic_profile_only'?sourceState.profile:null,status:state?.status??'unavailable',
           diagnostics:[...(state?.diagnostics??[]),...(inspection.error?[inspection.error]:[])]};
       });
-    return {bodyId,name:typeof base.payload.name==='string'?base.payload.name:bodyId,sketchFeatureId:source.id,
+    return {bodyId,name:typeof base.payload.name==='string'?base.payload.name:bodyId,sketchFeatureId:base.payload.sourceSketchId,
       extrudeFeatureId:base.id,terminalFeatureId:chain.eligibleAfterWriterId,shape:s.shape,
       depthMm:current?.thicknessMm??null,sketchSignature:s.sourceSignature,
       profile:current?.status==='preview_only'?current.profile:null,cuts,
       status:current?.status??'unavailable',diagnostics,parameterBoundDepth:!!base.payload.dimensionBindings?.entries?.some(e=>e.field==='thicknessMm'),
       editable:!!s.shape&&current?.status==='preview_only'};
   });
+}
+
+function repairSubject(history,bodyId,consumerFeatureId){
+  id(bodyId,'bodyId');id(consumerFeatureId,'consumerFeatureId');
+  const snapshots=featureSnapshotsOf(history.document),active=snapshots.filter(s=>s.active).map(s=>s.feature),
+    consumer=active.find(f=>f.id===consumerFeatureId);
+  if(!consumer||!['extrude','cut'].includes(consumer.kind)||consumer.writeTargets.length!==1||
+    consumer.writeTargets[0]!==bodyId||(consumer.kind==='cut'&&consumer.payload.targetBodyId!==bodyId))
+    fail('repair consumer does not explicitly own selected body');
+  const originalSketchFeatureId=id(consumer.payload.sourceSketchId,'original source sketch');
+  const original=snapshots.find(s=>s.feature.id===originalSketchFeatureId);
+  const provenance=consumer.payload.mechanicalAuthoring;
+  const profileKind=provenance?.format===AUTHORING_FORMAT&&provenance.version===1?
+    provenance.profileKind:original?.feature.payload.mechanicalProfile?.kind;
+  if(!['circle','annulus','rectangle','obround'].includes(profileKind)||
+    (consumer.kind==='cut'&&!['circle','rectangle'].includes(profileKind)))
+    fail('original mechanical profile family lacks semantic provenance');
+  return {snapshots,active,consumer,original,originalSketchFeatureId,profileKind};
+}
+
+function dependentClosure(features,sourceId){
+  const byDependency=new Map();
+  for(const feature of features)for(const dependency of feature.dependsOn){
+    if(!byDependency.has(dependency))byDependency.set(dependency,[]);
+    byDependency.get(dependency).push(feature.id);
+  }
+  const found=new Set(),pending=[sourceId];
+  while(pending.length)for(const next of byDependency.get(pending.pop())??[]){
+    if(!found.has(next)){found.add(next);pending.push(next);}
+  }
+  found.delete(sourceId);return [...found].sort();
+}
+
+/** Inspect every candidate; neither geometric similarity nor one candidate is
+ * permission to change a reference. Source/consumer/body provenance is durable. */
+export function inspectMechanicalProfileRepair(history,{bodyId,consumerFeatureId},{runtime}={}){
+  if(typeof runtime?.save!=='function'||typeof runtime?.inspect!=='function')fail('runtime inspection required');
+  const subject=repairSubject(history,bodyId,consumerFeatureId),{snapshots,active,consumer,original,
+    originalSketchFeatureId,profileKind}=subject,report=runtime.inspect(history),diagnostics=[];
+  const sourceState=original?.active?status(report,originalSketchFeatureId):null;
+  const sourceReady=sourceState?.status==='analytic_profile_only'&&consumer.dependsOn.includes(originalSketchFeatureId);
+  let lastAuthoredShape=null;
+  try{lastAuthoredShape=sourceInspection(original?.feature).shape;}catch{}
+  if(!original)diagnostics.push('Original source identity has never been authored in this journal.');
+  else if(!original.active)diagnostics.push('Original source sketch is removed; its semantic identity is retained.');
+  else if(sourceState?.status!=='analytic_profile_only')diagnostics.push('Original source profile is not currently admitted.');
+  if(!consumer.dependsOn.includes(originalSketchFeatureId))diagnostics.push('Consumer has lost its explicit source dependency.');
+  const candidates=active.filter(f=>f.kind==='sketch'&&f.id!==originalSketchFeatureId&&f.payload.mechanicalProfile).map(source=>{
+    const reasons=[];let shape=null,sketchSignature=null;
+    try{const inspected=sourceInspection(source);shape=inspected.shape;sketchSignature=inspected.sourceSignature;}
+    catch(error){reasons.push(String(error.message||error));}
+    if(shape?.kind!==profileKind)reasons.push('Profile family differs from original semantic intent.');
+    const p=source.payload.mechanicalReplacement;
+    if(p?.format!==REPLACEMENT_FORMAT||p.version!==1||p.bodyId!==bodyId||
+      p.consumerFeatureId!==consumerFeatureId||p.originalSketchFeatureId!==originalSketchFeatureId)
+      reasons.push('Candidate lacks matching explicit source, consumer and body ownership.');
+    const owners=snapshots.filter(s=>s.feature.id!==consumerFeatureId&&
+      s.feature.payload.sourceSketchId===source.id).map(s=>s.feature.id);
+    if(owners.length)reasons.push('Source is already owned by other operations: '+owners.join(', '));
+    if(source.dependsOn.length)reasons.push('Replacement source must be independently authored.');
+    if(status(report,source.id)?.status!=='analytic_profile_only')reasons.push('Candidate has no current admitted analytic profile.');
+    return {sketchFeatureId:source.id,shape,sketchSignature,eligible:reasons.length===0,diagnostics:reasons};
+  });
+  const eligible=candidates.filter(c=>c.eligible);
+  if(eligible.length>1)diagnostics.push('Several eligible source profiles remain ambiguous; choose one explicitly.');
+  return {bodyId,consumerFeatureId,originalSketchFeatureId,profileKind,lastAuthoredShape,
+    sourceState:original?(original.active?(sourceReady?'ready':'invalid'):'removed'):'missing',
+    dependentFeatureIds:dependentClosure(active,originalSketchFeatureId),
+    sourceFence:runtime.save(history),status:sourceReady?'not_needed':eligible.length>1?'ambiguous':'repair_required',
+    candidates,diagnostics,exactAuthority:false};
+}
+
+/** Author a candidate without altering the broken consumer or original source. */
+export function createMechanicalProfileCandidate(history,request,services){
+  const {runtime,features}=context(history,request,services),subject=repairSubject(history,request.bodyId,request.consumerFeatureId);
+  const inspection=inspectMechanicalProfileRepair(history,request,services);
+  if(inspection.status==='not_needed')fail('source is already admitted; explicit replacement is not a broken-reference repair');
+  const shape=normalizeMechanicalShape(request.shape);
+  if(shape.kind!==subject.profileKind)fail('replacement profile family differs from original semantic intent');
+  freshIds(features,[request.sketchFeatureId]);
+  const profile=createMechanicalProfile(request.sketchFeatureId,shape);
+  const next=runtime.commit(history,[created(request.eventPrefix+'.candidate',{id:request.sketchFeatureId,kind:'sketch',
+    dependsOn:[],writeTargets:[],payload:{...sketchPayload(profile),mechanicalReplacement:{format:REPLACEMENT_FORMAT,
+      version:1,bodyId:request.bodyId,consumerFeatureId:request.consumerFeatureId,
+      originalSketchFeatureId:subject.originalSketchFeatureId}}})],request.expectedRevision);
+  return committed(history,next,runtime,request.bodyId);
+}
+
+/** One explicit, source-fenced undo frame. Other references and candidates stay
+ * authored unchanged, including equal-looking and retired source geometry. */
+export function repairMechanicalProfile(history,request,services){
+  const {runtime}=context(history,request,services),inspection=inspectMechanicalProfileRepair(history,request,services);
+  if(inspection.sourceFence!==request.sourceFence)fail('stale source-profile repair inspection');
+  if(inspection.status==='not_needed')fail('source is already admitted');
+  const replacement=inspection.candidates.find(c=>c.sketchFeatureId===request.replacementSketchFeatureId);
+  if(!replacement?.eligible||!replacement.sketchSignature||replacement.sketchSignature!==request.expectedReplacementSignature)
+    fail('explicit replacement candidate is unavailable, incompatible, owned elsewhere or stale');
+  const {consumer}=repairSubject(history,request.bodyId,request.consumerFeatureId);
+  const dependsOn=[...new Set(consumer.dependsOn.map(dep=>dep===inspection.originalSketchFeatureId?
+    replacement.sketchFeatureId:dep).concat(replacement.sketchFeatureId))];
+  const next=runtime.commit(history,[{eventId:request.eventPrefix+'.repair',type:'feature.edit',featureId:consumer.id,
+    patch:{dependsOn,payload:{...consumer.payload,sourceSketchId:replacement.sketchFeatureId,
+      mechanicalAuthoring:authoring(inspection.profileKind)}}}],request.expectedRevision);
+  const nextState=status(runtime.inspect(next),consumer.id);
+  if(!['preview_only','pending_exact_provider'].includes(nextState?.status))fail('replacement did not repair selected consumer dependencies');
+  return committed(history,next,runtime,request.bodyId);
+}
+
+/** Explicit advanced edit for exercising/recovering broken dependencies. The
+ * reviewed archive fence and dependent list are required; it never cascades. */
+export function removeMechanicalProfileSource(history,request,services){
+  const {runtime}=context(history,request,services),inspection=inspectMechanicalProfileRepair(history,request,services),
+    {consumer,original,active}=repairSubject(history,request.bodyId,request.consumerFeatureId);
+  if(inspection.sourceFence!==request.sourceFence)fail('stale source removal inspection');
+  if(!original?.active)fail('source is already removed or unavailable');
+  const affected=dependentClosure(active,original.feature.id);
+  if(!Array.isArray(request.confirmedDependentFeatureIds)||
+    JSON.stringify([...request.confirmedDependentFeatureIds].sort())!==JSON.stringify(affected))
+    fail('source removal requires exact affected dependent acknowledgement');
+  if(!affected.includes(consumer.id))fail('selected consumer no longer depends on source');
+  const next=runtime.commit(history,[{eventId:request.eventPrefix+'.remove-source',type:'feature.remove',featureId:original.feature.id}],
+    request.expectedRevision);
+  return committed(history,next,runtime,request.bodyId);
 }
