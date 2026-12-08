@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {readFileSync,writeFileSync,mkdirSync,realpathSync,statSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,realpathSync,statSync,existsSync} from 'node:fs';
 import {resolve,join,basename,isAbsolute} from 'node:path';
 import {runtime} from './mechanical-specimens.mjs';
 import {materialWitness} from './mechanical-oracle.mjs';
@@ -14,12 +14,23 @@ assert.equal(process.argv.length,5,'Usage: node tooling/verify-mechanical-browse
 const browser=resolve(browserRaw),output=resolve(outputRaw),negative=resolve(negativeRaw);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const readJson=file=>JSON.parse(readFileSync(file,'utf8'));
-const report=readJson(join(browser,'report.json')),launch=readJson(join(browser,'native-launch.json'));
+const report=readJson(join(browser,'report.json'));
+const packaged=existsSync(join(browser,'launcher-browser.json'));
+const launch=readJson(join(browser,packaged?'launcher-browser.json':'native-launch.json'));
 assert.equal(report.status,'PASS');assert.equal(report.nativeGeometryExecuted,true);
 assert.equal(launch.status,'PASS');assert.equal(launch.pairingTokenPersisted,false);
 assert.equal(launch.source,report.source);assert.match(report.source,/^[a-f0-9]{40}$/);
-assert.equal(launch.expectedWorkerSha256,launch.observedWorkerSha256);
-assert.match(launch.observedWorkerSha256,/^[a-f0-9]{64}$/);
+let workerSha;
+if(packaged){
+  assert.equal(launch.format,'intuit3d.extracted-native-launcher-browser/v1');
+  assert.equal(launch.separateProviderStarted,false);assert.equal(launch.origin,'http://127.0.0.1:5173');
+  workerSha=launch.workerSha256;
+}else{
+  assert.equal(launch.format,'intuit3d.mechanical-native-browser-launch/v1');
+  assert.equal(launch.expectedWorkerSha256,launch.observedWorkerSha256);workerSha=launch.observedWorkerSha256;
+}
+assert.match(workerSha,/^[a-f0-9]{64}$/);
+if(process.env.INTUIT3D_OCCT8_WORKER_SHA256)assert.equal(workerSha,process.env.INTUIT3D_OCCT8_WORKER_SHA256);
 assert.equal(basename(report.nativeEvidence.file),report.nativeEvidence.file);
 const original=join(browser,'downloads',report.nativeEvidence.file),bytes=readFileSync(original);
 assert.equal(bytes.length,report.nativeEvidence.bytes);assert.equal(hash(bytes),report.nativeEvidence.sha256);
@@ -80,7 +91,7 @@ run(negative,'wrong-original-solid.log',3);
 assert.equal(hash(readFileSync(join(output,'current.step'))),receipt.step.sha256);
 const result={status:'BROWSER_MULTIBODY_SELECTED_STEP_INDEPENDENT_PASS',sourceCommit:report.source,
   originalZipSha256:hash(bytes),archiveSha256:hash(archiveBytes),stepSha256:hash(step),
-  probeSha256:probeSha,nativeWorkerSha256:launch.observedWorkerSha256,source:receipt.source,producer:receipt.producer,
+  probeSha256:probeSha,nativeWorkerSha256:workerSha,source:receipt.source,producer:receipt.producer,
   sourceBodyCount:bodies.length,exportedBodyCount:1,expected:witness.expected,materialRays:witness.rays.length,
   importedExactBrep:true,generalInteroperabilityClaim:false,
   negativeControl:{case:'different original native solid',sha256:hash(readFileSync(negative)),exitCode:3,status:'PASS'}};

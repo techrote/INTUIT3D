@@ -51,6 +51,7 @@ export async function inspectLocalPlateBridge({
       mode:'cors',credentials:'omit',cache:'no-store',
     });
     envelope=await response.json();
+    if(signal?.aborted)return unresolved('cancelled','native bridge pairing cancelled');
     if(!response.ok)
       return unresolved(envelope?.code||'host_failure',
         envelope?.reason||'local native bridge rejected pairing');
@@ -133,6 +134,7 @@ export async function evaluateLocalPlate({
     // A pinned-native UI command must NOT silently launch the experimental OCP
     // provider. Check before dispatch, and check the actual reply again below.
     const paired=await inspectLocalPlateBridge({url,token,signal,fetchImpl});
+    if(signal?.aborted)return unresolved('cancelled','request cancelled during native provider pairing');
     if(paired.kind!=='paired') return paired;
     if(paired.backend!==requiredBackend)
       return unresolved('provider_mismatch',
@@ -150,6 +152,7 @@ export async function evaluateLocalPlate({
       mode:'cors',credentials:'omit',cache:'no-store',
     });
     envelope=await response.json();
+    if(signal?.aborted)return unresolved('cancelled','request cancelled during native evaluation');
     if (!response.ok) {
       return unresolved(envelope?.code||'host_failure',
         envelope?.reason||'local plate host rejected request');
@@ -173,6 +176,7 @@ export async function evaluateLocalPlate({
     return unresolved('invalid_host_reply','source archive digest absent');
   const sourceHash=hashHex(new Uint8Array(
     await crypto.subtle.digest('SHA-256',new TextEncoder().encode(archive))));
+  if(signal?.aborted)return unresolved('cancelled','request cancelled while verifying native source');
   if(sourceHash!==envelope.source.archiveSha256)
     return unresolved('invalid_host_reply','host evaluated a different archive');
   if(!stillCurrent()) return unresolved('stale_revision','model edited while verifying native source');
@@ -204,6 +208,7 @@ export async function evaluateLocalPlate({
   if (exportStep) {
     try {step=await decodeVerifiedLocalStep(envelope.step);}
     catch {return unresolved('invalid_step','STEP payload verification failed');}
+    if(signal?.aborted)return unresolved('cancelled','request cancelled while verifying STEP bytes');
     if(envelope.result.artifact?.sha256!==step.sha256||envelope.result.artifact?.bytes!==step.bytes.length)
       return unresolved('invalid_host_reply','native artifact receipt differs from verified STEP bytes');
     if(!bodyRoute&&provider===PROVIDERS['OCCT-cxx-8.0.1'] &&

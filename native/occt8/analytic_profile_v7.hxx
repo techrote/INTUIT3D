@@ -169,13 +169,13 @@ std::string json(const Physical& p){
  return s.str()+"]}";
 }
 int execute(const char* input,const char* output,const char* step_path){
- const auto q=read(input);const auto shape=construct(q);const auto source=measure(shape);validate(q,source);Physical readback;
+ const auto q=read(std::filesystem::u8path(input));const auto shape=construct(q);const auto source=measure(shape);validate(q,source);Physical readback;
  if(q.export_step){
   DESTEP_Parameters params;params.WriteUnit=UnitsMethods_LengthUnit_Millimeter;STEPControl_Writer writer;
   require(writer.Transfer(shape,STEPControl_ManifoldSolidBrep,params,true)==IFSelect_RetDone&&writer.Write(step_path)==IFSelect_RetDone,"STEP export");
   STEPControl_Reader reader;require(reader.ReadFile(step_path)==IFSelect_RetDone&&reader.TransferRoots()==1,"STEP readback");readback=measure(reader.OneShape());validate(q,readback);
  }
  std::ostringstream report;report<<"{\"protocol\":\"intuit3d/kernel/analytic-profile-v7\",\"requestId\":\""<<q.request_id<<"\",\"featureId\":\""<<q.body_id<<"\",\"revision\":"<<q.revision<<",\"backend\":\"OCCT-cxx-8.0.1\",\"occtVersion\":\"8.0.1\",\"status\":\"validated_exact\",\"units\":\"mm\",\"source\":"<<json(source)<<",\"stepReadback\":"<<(q.export_step?json(readback):"null")<<",\"stepWritten\":"<<(q.export_step?"true":"false")<<'}';
- const std::string pending=std::string(output)+".pending";std::ofstream file(pending,std::ios::binary|std::ios::trunc);require(bool(file<<report.str()),"report write");file.close();require(bool(file),"report flush");std::filesystem::rename(pending,output);return 0;
+ const auto destination=std::filesystem::u8path(output);auto pending=destination;pending+=".pending";std::ofstream file(pending,std::ios::binary|std::ios::trunc);require(bool(file<<report.str()),"report write");file.close();require(bool(file),"report flush");std::filesystem::rename(pending,destination);return 0;
 }
 } }

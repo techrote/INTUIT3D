@@ -8,6 +8,7 @@ on:
       - 'tooling/cad-specimens.mjs'
       - 'tooling/mechanical-*.mjs'
       - 'tooling/verify-mechanical-browser-step.mjs'
+      - 'tooling/verify-topology-native-evidence.mjs'
       - 'apps/web/**'
       - 'native/**'
       - 'packages/model/**'
@@ -140,6 +141,21 @@ jobs:
           export INTUIT3D_OCCT8_BUILD_EVIDENCE="$RUNNER_TEMP/cad-evidence/analytic-provider/qualification.json"
           node tooling/mechanical-catalogue.mjs --native "$RUNNER_TEMP/cad-evidence/mechanical" \
             2>&1 | tee "$RUNNER_TEMP/cad-evidence/mechanical.log"
+      - name: Actual semantic topology edit histories and independent original STEP import
+        if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export INTUIT3D_NATIVE_SOURCE_COMMIT="$(git rev-parse HEAD)"
+          export INTUIT3D_TOPOLOGY_NATIVE_EVIDENCE_DIR="$RUNNER_TEMP/cad-evidence/topology-native"
+          node --experimental-strip-types --test --test-concurrency=1 \
+            packages/model/test/analytic-topology-reference.test.mjs \
+            packages/workflow-runtime/test/mechanical-topology.integration.test.mjs \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/topology-native.log"
+          node tooling/verify-topology-native-evidence.mjs \
+            "$RUNNER_TEMP/cad-evidence/topology-native" \
+            "$RUNNER_TEMP/cad-evidence/topology-independent" \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/topology-independent.log"
       - name: Ordinary multi-body mechanical browser authoring with actual pinned STEP
         if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
         shell: bash
