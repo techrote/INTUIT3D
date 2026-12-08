@@ -1,0 +1,4 @@
+# Source, model archives and original STEP evidence are identified by their bytes.
+# Preserve the exact Git blob on every platform. Text diff/merge still uses Git's
+# normal content detection; this disables only automatic newline conversion.
+* -text

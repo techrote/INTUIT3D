@@ -69,6 +69,19 @@ jobs:
           $env:INTUIT3D_NATIVE_PATH_EVIDENCE = Join-Path $env:RUNNER_TEMP 'native-evidence/path-custody'
           node --test --test-concurrency=1 packages/kernel-contract/test/local-native-artifact-paths.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Actual Windows native path identity regression failed' }
+      - name: Require genuine v1 and v7 Unicode request report and STEP paths
+        shell: pwsh
+        run: |
+          $env:INTUIT3D_OCCT8_WORKER = Join-Path $env:RUNNER_TEMP 'native-evidence/qualification/native-runtime/bin/intuit3d_occt8_plate.exe'
+          python -m unittest discover -s native/tests -p test_occt8_analytic_contract.py -k real_unicode -v
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows Unicode native I/O failed' }
+      - name: Observe actual Windows native child cancellation deadline crash and recovery
+        shell: pwsh
+        run: |
+          $env:INTUIT3D_OCCT8_WORKER = Join-Path $env:RUNNER_TEMP 'native-evidence/qualification/native-runtime/bin/intuit3d_occt8_plate.exe'
+          $env:INTUIT3D_NATIVE_PROCESS_EVIDENCE = Join-Path $env:RUNNER_TEMP 'native-evidence/process-recovery'
+          node --test --test-concurrency=1 packages/kernel-contract/test/local-occt8-native-processes.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows native process recovery failed' }
       - name: Stage genuine native runtime and self-contained Windows Node and Python
         shell: pwsh
         run: |

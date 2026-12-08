@@ -243,10 +243,27 @@ try{
   assert(await evaluate('document.querySelector("[data-testid=mechanical-edit-apply]")?.disabled'),'Stale editor can overwrite a newer model');
   await buttonByText('Redo');await click(selector('mechanical-edit-load'));
   checks.push('invalid dimensions and stale edit drafts refuse without silent overwrite');
+  await details('mechanical-topology-tools');
+  assert(await value(selector('mechanical-topology-role'))==='','Topology role was chosen without the user');
+  const roleWithOrigin=async(css,origin)=>{
+    const role=await evaluate('document.querySelector('+JSON.stringify(css+' option[data-topology-origin="'+origin+'"]')+')?.value');
+    assert(role,'Missing current source role: '+origin);await choose(css,role);
+  };
+  await roleWithOrigin(selector('mechanical-topology-role'),'outer_wall');
+  assert((await text(selector('mechanical-topology-role-state'))).includes('Source bookmark'),'Unobserved source role was promoted to native identity');
+  await fill(selector('mechanical-topology-name'),'Collar outside wall');
+  before=await revision();await click(selector('mechanical-topology-create'));await changed(before,'named source bookmark');
+  const bookmarkId=await eventually(()=>evaluate('document.querySelector("[data-testid=mechanical-topology-reference]")?.dataset.referenceId'),'durable semantic bookmark');
+  const bookmarkRow=selector('mechanical-topology-reference')+'[data-reference-id='+JSON.stringify(bookmarkId)+']';
+  const bookmarkStatus=()=>evaluate('document.querySelector('+JSON.stringify(bookmarkRow)+')?.dataset.status');
+  assert(await bookmarkStatus()==='pending_native','New source bookmark incorrectly claimed native evidence');
+  assert(await value(selector('mechanical-topology-role'))==='','Role choice survived a source revision change');
+  checks.push('ordinary named surface bookmark has explicit source ownership and unobserved native identity');
   await details('mechanical-profile-repair');await details('mechanical-source-removal');
   await click(selector('mechanical-source-remove-ack'));
   before=await revision();await click(selector('mechanical-source-remove'));await changed(before,'explicit source removal');
   await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Source needs repair'),'blocked source diagnostic');
+  assert(await bookmarkStatus()==='pending_model','Broken source bookmark was hidden or guessed current');
   assert(!await evaluate('document.querySelector("[data-testid=mechanical-viewport]")'),'Broken source retained a current mechanical mesh');
   await details('mechanical-replacement-tool');
   before=await revision();await click(selector('mechanical-replacement-create'));await changed(before,'first replacement sketch');
@@ -262,6 +279,20 @@ try{
   await buttonByText('Redo');await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Source resolved'),'repair redo restores selected replacement');
   checks.push('broken source stays visible, identical candidates remain ambiguous, explicit repair is undoable');
   await screenshot('04-explicit-profile-repair');
+  await details('mechanical-topology-tools');
+  assert(['deleted','requires_reconciliation'].includes(await bookmarkStatus()),'Replaced source silently rebound its old surface bookmark');
+  const bookmarkRepair=selector('mechanical-topology-repair-'+bookmarkId);
+  const bookmarkApply=selector('mechanical-topology-repair-apply-'+bookmarkId);
+  assert(await value(bookmarkRepair)==='','Bookmark repair candidate was selected automatically');
+  assert(await evaluate('document.querySelector('+JSON.stringify(bookmarkApply)+')?.disabled'),'Bookmark repair permits an unselected candidate');
+  await roleWithOrigin(bookmarkRepair,'outer_wall');
+  before=await revision();await click(bookmarkApply);await changed(before,'explicit named bookmark repair');
+  assert(await bookmarkStatus()==='pending_native','Explicit source repair claimed unobserved native topology');
+  await buttonByText('Undo');
+  assert(['deleted','requires_reconciliation'].includes(await bookmarkStatus()),'One undo did not restore the original missing bookmark');
+  await buttonByText('Redo');assert(await bookmarkStatus()==='pending_native','Bookmark repair redo lost source intent');
+  await screenshot('04a-explicit-named-bookmark-repair');
+  checks.push('source replacement preserves the old bookmark until explicit role repair, with undo and redo');
   await details('mechanical-create-tool');
   await fill(selector('mechanical-name'),'Selection control boss');await choose(selector('mechanical-new-kind'),'circle');
   await fill(selector('mechanical-new-centerXmm'),'90');await fill(selector('mechanical-new-outerDiameterMm'),'16');
@@ -280,6 +311,10 @@ try{
   assert((await text(selector('mechanical-cut-history'))).includes('4 mm blind'),'Reopened cut lost blind extent');
   assert((await text(selector('mechanical-cut-history'))).includes('Through all'),'Reopened cut chain lost through-all extent');
   assert(await evaluate('!!document.querySelector('+JSON.stringify(selector('mechanical-body-'+otherBodyId))+')'),'Reopening discarded an independent named body');
+  await details('mechanical-topology-tools');
+  assert((await text(bookmarkRow))?.includes('Collar outside wall'),'Worker reopen discarded the named semantic reference');
+  assert(await bookmarkStatus()==='pending_native','Archive reopening restored disposable native topology evidence');
+  checks.push('Worker archive reopening preserves repaired bookmarks without manufacturing native observations');
   checks.push('actual downloaded model archive reopens through isolated Worker with body, parameter and cut');
   for(const [width,height] of [[1280,800],[960,720]]){
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await pause(100);
@@ -300,6 +335,12 @@ try{
     const zipBytes=readFileSync(join(downloads,zip));record.nativeGeometryExecuted=true;
     record.nativeEvidence={file:zip,sha256:createHash('sha256').update(zipBytes).digest('hex'),bytes:zipBytes.length};
     checks.push('same-revision explicit-body pinned native STEP evidence downloaded through ordinary UI');
+    await details('mechanical-topology-tools');
+    await eventually(async()=>await bookmarkStatus()==='observed_support','fresh source-fenced native cylinder support');
+    assert((await text(bookmarkRow)).includes('face identity unverified'),'Observed cylinder support was promoted to complete face identity');
+    assert(await evaluate('document.querySelector("[data-testid=mechanical-topology-role] option[data-topology-origin=top_face]")?.dataset.nativeSupport==="source_only"'),'Native cylinder evidence incorrectly qualified a plane');
+    checks.push('actual pinned receipt supports the current named cylinder while planes and edges remain source-only');
+    await screenshot('05a-current-native-cylinder-bookmark');
     await screenshot('05-native-selected-body-result');
     const exportedRevision=await revision();await click(selector('mechanical-body-'+otherBodyId));
     await eventually(()=>evaluate('document.querySelector("[data-testid=mechanical-viewport]")?.dataset.bodyId==='+JSON.stringify(otherBodyId)),'switch selected native body');
@@ -308,6 +349,7 @@ try{
     assert(await evaluate('document.querySelector("[data-testid=runtime-native-evidence-zip]")?.disabled'),'Wrong selected body retained pinned evidence readiness');
     await click(selector('mechanical-body-'+bodyId));
     assert(await evaluate('document.querySelector("[data-testid=runtime-native-download-cached]")?.disabled'),'Body reselection revived a revoked native receipt');
+    assert(await bookmarkStatus()==='pending_native','Body reselection revived stale topology observations');
     checks.push('same-revision body switches revoke cached STEP and pinned evidence readiness');
   }
   const geometrySamples=[];const beforeSwitches=await revision();

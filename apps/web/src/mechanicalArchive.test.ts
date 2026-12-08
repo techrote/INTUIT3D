@@ -96,4 +96,10 @@ test('workbench reopening preserves a source-owned topology bookmark through a d
   const forged=runtime.commit(reopened,[{eventId:'bookmark.forged-write',type:'feature.edit',featureId:'reference.outer',
     patch:{writeTargets:[subject.bodyId]}}]);
   assert.throws(()=>reopenModelSession(serializeModelSession(forged)),/outside the supported/);
+  for(const extra of ['kernelFaceIndex','cylindricalWalls']){
+    const feature=model.featuresOf(reopened.document).find(f=>f.id==='reference.outer')!;
+    const cached=runtime.commit(reopened,[{eventId:'bookmark.forged-cache.'+extra,type:'feature.edit',featureId:feature.id,
+      patch:{payload:{...feature.payload,[extra]:0}}}]);
+    assert.throws(()=>reopenModelSession(serializeModelSession(cached)),/outside the supported/);
+  }
 });

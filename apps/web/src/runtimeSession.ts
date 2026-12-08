@@ -854,6 +854,7 @@ export function reopenModelSession(text: string): ModelSession {
       try{
         const reference=parseAnalyticTopologyReference(f.payload.topologyReference);
         return reference.projectId===h.document.projectId&&reference.atRevision<=h.document.revision&&
+          Object.keys(f.payload).length===2&&Object.hasOwn(f.payload,'name')&&Object.hasOwn(f.payload,'topologyReference')&&
           f.writeTargets.length===0&&f.dependsOn.includes(reference.anchor.featureId)&&
           f.dependsOn.includes(reference.provenance.sourceSketchId)&&
           typeof f.payload.name==='string'&&f.payload.name.trim().length>0&&f.payload.name.length<=100;

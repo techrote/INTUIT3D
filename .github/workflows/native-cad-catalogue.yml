@@ -141,6 +141,15 @@ jobs:
           export INTUIT3D_OCCT8_BUILD_EVIDENCE="$RUNNER_TEMP/cad-evidence/analytic-provider/qualification.json"
           node tooling/mechanical-catalogue.mjs --native "$RUNNER_TEMP/cad-evidence/mechanical" \
             2>&1 | tee "$RUNNER_TEMP/cad-evidence/mechanical.log"
+      - name: Observe actual Linux native child cancellation deadline crash and recovery
+        if: ${{ !cancelled() && env.INTUIT3D_OCCT8_WORKER_SHA256 != '' }}
+        shell: bash
+        env:
+          INTUIT3D_NATIVE_PROCESS_EVIDENCE: ${{ runner.temp }}/cad-evidence/process-recovery
+        run: |
+          set -euo pipefail
+          node --test --test-concurrency=1 packages/kernel-contract/test/local-occt8-native-processes.test.mjs \
+            2>&1 | tee "$RUNNER_TEMP/cad-evidence/process-recovery.log"
       - name: Actual semantic topology edit histories and independent original STEP import
         if: ${{ !cancelled() && env.INTUIT3D_ANVIL_PROBE_SHA256 != '' }}
         shell: bash

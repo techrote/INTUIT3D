@@ -43,6 +43,8 @@ import { appendImportTrace, serializeImportTrace, type ImportTraceEntry, type Im
 import { describeNativeStep } from './nativeStepStatus';
 import {inspectMechanicalBodies,editMechanicalBody,inspectMechanicalBodyNativeReadiness} from '@intuit3d/workflow-runtime/mechanical-authoring/v1';
 import {MechanicalAuthoringPanel} from './MechanicalAuthoringPanel';
+import {MechanicalTopologyPanel} from './MechanicalTopologyPanel';
+import {createMechanicalTopologyObservation,type MechanicalTopologyObservation} from '@intuit3d/workflow-runtime/mechanical-topology/v1';
 import {MechanicalViewport,type MechanicalViewBody} from './MechanicalViewport';
 import type {MechanicalShapeValue} from './mechanicalDraft';
 
@@ -247,12 +249,15 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   });
   // Body selection is also a native receipt boundary, even at equal archive revision.
   const nativeTarget=useRef('legacy:cut');
+  const [mechanicalObservation,setMechanicalObservation]=useState<MechanicalTopologyObservation|undefined>();
+  const [topologyObservationFailure,setTopologyObservationFailure]=useState<string|null>(null);
   const resetNativeTarget=(target:string)=>{
     if(nativeTarget.current===target)return;
     nativeSession.current?.cancel();
     nativeSession.current=createLivePlateSession({runtime,readCurrentHistory:()=>liveHistory.current,
       publishHistory:next=>{liveHistory.current=next;setHistory(next);},cutFeatureId:'cut'});
     nativeTarget.current=target;
+    setMechanicalObservation(undefined);setTopologyObservationFailure(null);
   };
   const nativeTicket=useRef(0); // UI-only generation; never document authority.
   const [nativeUrl,setNativeUrl]=useState('');
@@ -277,6 +282,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     setPinnedEvidenceReady(false);
     setNativeReport(null);
     setNativeEvidence(null);
+    setMechanicalObservation(undefined);setTopologyObservationFailure(null);
   };
   const acceptHistory=(next:ModelSession)=>{
     liveHistory.current=next;
@@ -1230,6 +1236,8 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const rebuildNative=async(action:'prepare'|'experimental-step'|'pinned-evidence')=>{
     const id=++nativeTicket.current;
     const current=liveHistory.current;
+    const activeSession=nativeSession.current!,activeTarget=nativeTarget.current;
+    const activeBodyId=mechanicalBodyId;
     const preflight=mechanicalBodyId?inspectMechanicalBodyNativeReadiness(current,mechanicalBodyId,{runtime}):null;
     if(mechanicalBodyId
       ?preflight?.kind!=='ready_for_native'
@@ -1239,14 +1247,15 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       return;
     }
     setNativeBusy(true);setPinnedEvidenceReady(false);setNativeReport(null);setNativeEvidence(null);
+    setMechanicalObservation(undefined);setTopologyObservationFailure(null);
     try{
-      const outcome=await nativeSession.current!.evaluate({
+      const outcome=await activeSession.evaluate({
         url:nativeUrl.trim(),token:nativeToken.trim(),
         requestId:`workbench.step.${current.document.revision}.${crypto.randomUUID().replaceAll('-','')}`,
         ...(mechanicalBodyId?{targetBodyId:mechanicalBodyId}:{}),
         exportStep:true,
       });
-      if(id!==nativeTicket.current)return;
+      if(id!==nativeTicket.current||activeSession!==nativeSession.current||activeTarget!==nativeTarget.current)return;
       if(outcome.kind==='unresolved'){
         setNativeReport(`No STEP published: ${outcome.code} — ${outcome.reason}`);
         return;
@@ -1273,6 +1282,21 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           :outcome.result.intendedPlate?.holes?.length??0});
       const pinned=!!nativeSession.current?.currentStepReceipt({...nativeSelection,requiredBackend:'OCCT-cxx-8.0.1'});
       setPinnedEvidenceReady(pinned);
+      if(pinned&&activeBodyId&&outcome.kind==='experimental_body_evaluated'){
+        try{
+          const observation=await createMechanicalTopologyObservation(liveHistory.current,outcome,{runtime});
+          if(id!==nativeTicket.current||activeSession!==nativeSession.current||activeTarget!==nativeTarget.current)return;
+          const receipt=activeSession.currentStepReceipt({targetBodyId:activeBodyId,requiredBackend:'OCCT-cxx-8.0.1'});
+          if(runtime.save(liveHistory.current)!==observation.sourceFence||
+            receipt?.producer.requestId!==outcome.result.requestId||receipt.source.archiveSha256!==observation.archiveSha256||
+            receipt.step.sha256!==step.sha256)return;
+          setMechanicalObservation(observation);
+        }catch(error){
+          if(id!==nativeTicket.current||activeSession!==nativeSession.current||activeTarget!==nativeTarget.current)return;
+          setTopologyObservationFailure('Cylinder-support inspection is unavailable; use the current STEP status below: '+
+            (error instanceof Error?error.message:String(error)));
+        }
+      }
       if(action==='pinned-evidence') downloadPinnedEvidence();
       else if(action==='experimental-step') downloadCachedStep();
       else setNativeReport(`${pinned?'Pinned OCCT8 C++ STEP prepared':'Experimental STEP prepared (OCP prototype)'} · revision ${outcome.source.revision} · SHA-256 ${step.sha256}. Use Download current STEP to publish these revision-fenced bytes. Same-engine readback only; not independent STEP.`);
@@ -1620,6 +1644,11 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
         {mechanicalOpen&&<MechanicalAuthoringPanel history={history} bodies={mechanicalBodies}
           selectedBodyId={mechanicalBodyId} nativeReady={mechanicalPreflight?.kind==='ready_for_native'} disabled={!!pendingImport||!!loadingFile}
           onSelect={selectMechanicalBody} onCommit={(next,source)=>{
+            if(liveHistory.current!==source)return false;acceptHistory(next);return true;
+          }} onMessage={setMessage}/>}
+        {mechanicalOpen&&selectedMechanical&&<MechanicalTopologyPanel history={history} bodyId={selectedMechanical.bodyId}
+          observation={mechanicalObservation} observationFailure={topologyObservationFailure}
+          disabled={!!pendingImport||!!loadingFile||nativeBusy} onCommit={(next,source)=>{
             if(liveHistory.current!==source)return false;acceptHistory(next);return true;
           }} onMessage={setMessage}/>}
         <details open={!mechanicalOpen} className="legacy-inspector-controls" data-testid="runtime-legacy-tools">
