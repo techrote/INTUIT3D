@@ -265,6 +265,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const [nativeReport,setNativeReport]=useState<string|null>(null);
   const [nativeEvidence,setNativeEvidence]=useState<{
     revision:number;solidCount:number|null;volumeMm3:number|null;holeCount:number;
+    profileKind:'plate'|'mechanical';
   }|null>(null);
   const invalidateNative=()=>{
     ++nativeTicket.current;
@@ -1266,6 +1267,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       const volumeMm3=source?.valid===true && typeof source.volumeMm3==='number' &&
         Number.isFinite(source.volumeMm3) && source.volumeMm3>0 ? source.volumeMm3:null;
       setNativeEvidence({revision:outcome.source.revision,solidCount,volumeMm3,
+        profileKind:outcome.kind==='experimental_body_evaluated'?'mechanical':'plate',
         holeCount:outcome.kind==='experimental_body_evaluated'
           ?outcome.result.intendedProfile.holes.length+outcome.result.intendedCuts.length
           :outcome.result.intendedPlate?.holes?.length??0});
@@ -2170,11 +2172,11 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
             data-testid="runtime-native-cancel" onClick={()=>{invalidateNative();setNativeReport('Native evaluation cancelled; no STEP published.');}}>Cancel native evaluation</button>}
           {nativeEvidence&&<div className="runtime-native-evidence" data-testid="runtime-native-evidence" role="status">
             <strong>Native provider result · revision {nativeEvidence.revision}</strong>
-            <span>Profile voids / cuts: {nativeEvidence.holeCount} · Solids: {nativeEvidence.solidCount??'not reported'} · Volume: {nativeEvidence.volumeMm3===null?'not reported':nativeEvidence.volumeMm3.toFixed(3)+' mm³'}</span>
+            <span>{nativeEvidence.profileKind==='plate'?'Through-holes:':'Profile voids / cuts:'} {nativeEvidence.holeCount} · Solids: {nativeEvidence.solidCount??'not reported'} · Volume: {nativeEvidence.volumeMm3===null?'not reported':nativeEvidence.volumeMm3.toFixed(3)+' mm³'}</span>
             <small>Provider-reported metrics when available; host STEP readback is same-engine only. Not production exactness or independent external CAD verification.</small>
           </div>}
           {nativeReport&&<p className="microcopy" role="status" data-testid="runtime-native-result">{nativeReport}</p>}
-          <p className="microcopy">Native build requires an authored extrusion and body-targeted cut; a visible sketch circle alone is not a physical Boolean. The persistent RUNTIME session invalidates native receipts on every model edit, undo/redo, archive replacement or provider change. Optional live rebuild evaluates only admitted sketch revisions after coalescing edits; invalid profiles remain pending. Build-only keeps same-engine-verified bytes available for the current revision; download rechecks the authoritative journal. No preview tessellation is exported as STEP. <strong>Experimental OCP is not production-qualified CAD.</strong></p>
+          <p className="microcopy">Native build requires an authored extrusion for the selected body. Each cut also needs an explicit body target and valid tool profile; a visible sketch circle alone does not remove material. The persistent RUNTIME session invalidates native receipts on every model edit, undo/redo, archive replacement, body selection or provider change. Optional live rebuild evaluates only admitted sketch revisions after coalescing edits; invalid profiles remain pending. Build-only keeps same-engine-verified bytes available for the current revision; download rechecks the authoritative journal. No preview tessellation is exported as STEP. <strong>Experimental OCP is not production-qualified CAD.</strong></p>
         </div>
         <div className="inspector-section diagnostics">
           <div className="section-head">EVALUATION <span>{faults.length} pending / invalid</span></div>
