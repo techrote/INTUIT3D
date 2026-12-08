@@ -91,13 +91,16 @@ export function MechanicalViewport({body,sketchMode,disabled,depthBound=false,on
     scene.add(new THREE.AmbientLight(0xd6ecff,1.8),light);
     const group=new THREE.Group();scene.add(group);
     let renderer:THREE.WebGLRenderer|null=null,controls:OrbitControls|null=null,resize:ResizeObserver|null=null;
-    let frame=0,disposed=false,last:MechanicalViewBody|null=null,halfHeight=100;
+    let frame=0,renderSerial=0,disposed=false,last:MechanicalViewBody|null=null,halfHeight=100;
     const render=()=>{
       if(disposed||frame||!renderer)return;
       frame=requestAnimationFrame(()=>{frame=0;if(!renderer||disposed)return;
         camera.updateMatrixWorld(true);renderer.render(scene,camera);
         renderer.domElement.dataset.projection=camera instanceof THREE.PerspectiveCamera?'perspective':'orthographic';
         renderer.domElement.dataset.bodyId=last?.bodyId??'';
+        renderer.domElement.dataset.cameraPosition=camera.position.toArray().map(value=>value.toFixed(6)).join(',');
+        renderer.domElement.dataset.renderCount=String(++renderSerial);
+        renderer.domElement.dataset.geometryCount=String(renderer.info.memory.geometries);
       });
     };
     const measure=()=>{

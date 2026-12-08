@@ -5,16 +5,17 @@
  * Run after npm run build --workspace @intuit3d/web.
  */
 import {spawn,spawnSync} from 'node:child_process';
-import {mkdtempSync,mkdirSync,existsSync,readFileSync,writeFileSync,readdirSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,existsSync,readFileSync,writeFileSync,readdirSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join,resolve,basename} from 'node:path';
 import {createHash} from 'node:crypto';
 import {setTimeout as pause} from 'node:timers/promises';
 
 const out=resolve(process.env.INTUIT3D_MECHANICAL_ARTIFACTS||'apps/web/browser-evidence-mechanical');
 const downloads=join(out,'downloads'),profile=mkdtempSync(join(tmpdir(),'intuit3d-mechanical-browser-'));
 const origin=process.env.INTUIT3D_MECHANICAL_ORIGIN||'http://127.0.0.1:4178';
-const children=[],pending=new Map(),exceptions=[],checks=[];
+const children=[],pending=new Map(),exceptions=[],checks=[],network=[],interactionSamples=[];
 let socket,sequence=0,browserLog='';
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 const eventually=async(fn,label,attempts=100)=>{
@@ -24,7 +25,7 @@ const eventually=async(fn,label,attempts=100)=>{
   throw Error('Timed out: '+label);
 };
 const send=(method,params={})=>new Promise((resolve,reject)=>{
-  const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},15000);
+  const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},Math.min(60000,Math.max(5000,Number(process.env.INTUIT3D_BROWSER_CDP_TIMEOUT_MS)||15000)));
   pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));
 });
 const evaluate=async(expression)=>{
@@ -62,6 +63,29 @@ const fill=async(css,content)=>{
   await send('Input.insertText',{text:String(content)});await key('Tab','Tab',9);
   assert(await value(css)===String(content),'Typed value not retained: '+css);
 };
+const choose=async(css,desired)=>{
+  const options=await evaluate('Array.from(document.querySelector('+JSON.stringify(css)+').options).filter(o=>!o.disabled).map(o=>o.value)');
+  const index=options.indexOf(desired);assert(index>=0,'Choice unavailable: '+css);
+  await click(css);await key('Home','Home',36);
+  for(let i=0;i<index;i++)await key('ArrowDown','ArrowDown',40);
+  await key('Enter','Enter',13);await key('Tab','Tab',9);
+  assert(await value(css)===desired,'Keyboard selection failed: '+css);
+};
+const settleFrames=()=>evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(performance.now()))))');
+const measureInteraction=async(label,action)=>{
+  const before=await revision(),start=await evaluate('performance.now()');
+  await action();const end=await settleFrames();
+  assert(await revision()===before,'Viewport navigation changed semantic history');
+  interactionSamples.push({label,elapsedMs:Math.round((end-start)*100)/100,
+    viewport:await evaluate('({width:innerWidth,height:innerHeight})')});
+};
+async function stopChild(child){
+  if(!child||child.exitCode!==null||child.signalCode!==null)return;
+  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true,timeout:5000});
+  else child.kill('SIGTERM');
+  for(let i=0;i<40&&child.exitCode===null&&child.signalCode===null;i++)await pause(100);
+  if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
+}
 const details=async(id)=>{
   const css=selector(id);
   if(!await evaluate('document.querySelector('+JSON.stringify(css)+')?.open'))await click(css+' > summary');
@@ -102,7 +126,8 @@ const executable=()=>{
   }throw Error('No Chromium executable installed; graphical qualification not executed');
 };
 const record={format:'intuit3d.mechanical-workbench-browser/v1',status:'FAILED',nativeGeometryExecuted:false,
-  ownerHardwareQualified:false,checks,source:process.env.GITHUB_SHA??null};
+  ownerHardwareQualified:false,checks,source:process.env.INTUIT3D_SOURCE_COMMIT||process.env.GITHUB_SHA||spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout?.trim()||null,
+  sourceDirty:(()=>{const result=spawnSync('git',['diff','--quiet']);return result.status===0?false:result.status===1?true:null;})()};
 try{
   mkdirSync(out,{recursive:true});mkdirSync(downloads,{recursive:true});
   if(!process.env.INTUIT3D_MECHANICAL_ORIGIN){
@@ -129,13 +154,13 @@ try{
   const target=targets.find(t=>t.type==='page'&&t.webSocketDebuggerUrl);assert(target,'No Chromium page target');
   socket=new WebSocket(target.webSocketDebuggerUrl);
   socket.addEventListener('message',event=>{
-    const packet=JSON.parse(event.data);if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1'&&packet.method==='Runtime.consoleAPICalled')console.log('MECHANICAL_CONSOLE '+JSON.stringify(packet.params.args.map(a=>a.value??a.description)));if(packet.method==='Runtime.exceptionThrown')exceptions.push(packet.params.exceptionDetails);
+    const packet=JSON.parse(event.data);if(packet.method==='Network.requestWillBeSent')network.push({event:'request',url:packet.params.request.url,id:packet.params.requestId});if(packet.method==='Network.loadingFinished'||packet.method==='Network.loadingFailed'){const item={event:packet.method,id:packet.params.requestId,error:packet.params.errorText,bytes:packet.params.encodedDataLength};network.push(item);if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1')console.log('MECHANICAL_NETWORK '+JSON.stringify(item));}if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1'&&packet.method==='Runtime.consoleAPICalled')console.log('MECHANICAL_CONSOLE '+JSON.stringify(packet.params.args.map(a=>a.value??a.description)));if(packet.method==='Runtime.exceptionThrown')exceptions.push(packet.params.exceptionDetails);
     const request=pending.get(packet.id);if(!request)return;
     pending.delete(packet.id);clearTimeout(request.timer);
     packet.error?request.reject(Error(JSON.stringify(packet.error))):request.resolve(packet.result);
   });
   await eventually(()=>socket.readyState===WebSocket.OPEN,'CDP connection');
-  await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');
+  await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Network.enable');
   record.browser=await send('Browser.getVersion');
   await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
@@ -181,6 +206,25 @@ try{
   await click(selector('runtime-mode-solid'));
   await screenshot('03-annulus-with-blind-recess');
   checks.push('explicit selected-body blind recess with retained floor display');
+  await details('mechanical-cut-tool');
+  await fill(selector('mechanical-cut-centerXmm'),'-24');await fill(selector('mechanical-cut-outerDiameterMm'),'5');
+  await choose(selector('mechanical-cut-mode'),'through_all');
+  before=await revision();await click(selector('mechanical-cut-apply'));await changed(before,'second explicit body cut');
+  await eventually(async()=>(await text(selector('mechanical-selected-state')))?.includes('2 cuts'),'complete native cut chain');
+  assert(await evaluate('!!document.querySelector("[data-testid=mechanical-canvas] canvas")'),'Second native-pending cut incorrectly hid the current semantic preview');
+  await measureInteraction('1920 top preset',()=>click(selector('mechanical-camera-top')));
+  await measureInteraction('1920 isometric preset',()=>click(selector('mechanical-camera-isometric')));
+  const orbitCanvas=selector('mechanical-canvas')+' canvas',orbitPoint=await hit(orbitCanvas);
+  const initialPose=await evaluate('document.querySelector('+JSON.stringify(orbitCanvas)+').dataset.cameraPosition');
+  await measureInteraction('1920 pointer orbit',async()=>{
+    await mouse('mouseMoved',orbitPoint.x,orbitPoint.y);await mouse('mousePressed',orbitPoint.x,orbitPoint.y,1);
+    await mouse('mouseMoved',orbitPoint.x+70,orbitPoint.y+35,1);await mouse('mouseMoved',orbitPoint.x+140,orbitPoint.y+50,1);
+    await mouse('mouseReleased',orbitPoint.x+140,orbitPoint.y+50);
+  });
+  assert(await evaluate('document.querySelector('+JSON.stringify(orbitCanvas)+').dataset.cameraPosition')!==initialPose,'Ordinary pointer orbit did not move the camera');
+  await click(selector('mechanical-camera-isometric'));
+  checks.push('second through cut remains visible behind pending native predecessor; ordinary orbit and presets preserve history');
+
   await details('mechanical-parameters');
   await fill(selector('mechanical-parameter-name'),'collarHeight');
   before=await revision();await click(selector('mechanical-parameter-bind'));await changed(before,'retrospective depth parameter');
@@ -218,12 +262,24 @@ try{
   await buttonByText('Redo');await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Source resolved'),'repair redo restores selected replacement');
   checks.push('broken source stays visible, identical candidates remain ambiguous, explicit repair is undoable');
   await screenshot('04-explicit-profile-repair');
+  await details('mechanical-create-tool');
+  await fill(selector('mechanical-name'),'Selection control boss');await choose(selector('mechanical-new-kind'),'circle');
+  await fill(selector('mechanical-new-centerXmm'),'90');await fill(selector('mechanical-new-outerDiameterMm'),'16');
+  await fill(selector('mechanical-new-depth'),'4');
+  before=await revision();await click(selector('mechanical-create'));await changed(before,'second independently named body');
+  const otherBodyId=await eventually(()=>evaluate('(()=>{const id=document.querySelector("[data-testid=mechanical-viewport]")?.dataset.bodyId;return id&&id!=='+JSON.stringify(bodyId)+'?id:null})()'),'explicit independent body selection');
+  await click(selector('mechanical-body-'+bodyId));
+  assert((await text(selector('mechanical-selected-state'))).includes('2 cuts'),'Original body lost its cut chain after another body was created');
+  record.expected={targetBodyId:bodyId,excludedBodyIds:[otherBodyId],authoredBodyCount:2,stepSolidCount:1,volumeMm3:9080*Math.PI};
+  checks.push('two independent named bodies retain distinct source dimensions and explicit cut targets');
   const archive=await save(),bytes=readFileSync(archive);
-  record.archive={file:archive.split('/').at(-1),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  record.archive={file:basename(archive),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
   await reopen(archive);await click(selector('mechanical-body-'+bodyId));
   assert((await text(selector('mechanical-selected-state'))).includes('16 mm'),'Reopened body lost named parameter');
   await details('mechanical-cut-history');
   assert((await text(selector('mechanical-cut-history'))).includes('4 mm blind'),'Reopened cut lost blind extent');
+  assert((await text(selector('mechanical-cut-history'))).includes('Through all'),'Reopened cut chain lost through-all extent');
+  assert(await evaluate('!!document.querySelector('+JSON.stringify(selector('mechanical-body-'+otherBodyId))+')'),'Reopening discarded an independent named body');
   checks.push('actual downloaded model archive reopens through isolated Worker with body, parameter and cut');
   for(const [width,height] of [[1280,800],[960,720]]){
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await pause(100);
@@ -231,6 +287,8 @@ try{
     await details('mechanical-cut-tool');await hit(selector('mechanical-cut-apply'));
     const dimensions=await evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth})');
     assert(dimensions.scroll<=dimensions.width+1,'Workbench overflows viewport at '+width);
+    await measureInteraction(width+' top preset',()=>click(selector('mechanical-camera-top')));
+    await measureInteraction(width+' isometric preset',()=>click(selector('mechanical-camera-isometric')));
     await screenshot('04-layout-'+width+'x'+height);checks.push(width+'x'+height+' visible controls pass actual hit testing');
   }
   if(process.env.INTUIT3D_NATIVE_URL&&process.env.INTUIT3D_NATIVE_TOKEN){
@@ -242,21 +300,43 @@ try{
     const zipBytes=readFileSync(join(downloads,zip));record.nativeGeometryExecuted=true;
     record.nativeEvidence={file:zip,sha256:createHash('sha256').update(zipBytes).digest('hex'),bytes:zipBytes.length};
     checks.push('same-revision explicit-body pinned native STEP evidence downloaded through ordinary UI');
+    await screenshot('05-native-selected-body-result');
+    const exportedRevision=await revision();await click(selector('mechanical-body-'+otherBodyId));
+    await eventually(()=>evaluate('document.querySelector("[data-testid=mechanical-viewport]")?.dataset.bodyId==='+JSON.stringify(otherBodyId)),'switch selected native body');
+    assert(await revision()===exportedRevision,'Body selection changed the model archive');
+    assert(await evaluate('document.querySelector("[data-testid=runtime-native-download-cached]")?.disabled'),'Wrong selected body can download previous STEP');
+    assert(await evaluate('document.querySelector("[data-testid=runtime-native-evidence-zip]")?.disabled'),'Wrong selected body retained pinned evidence readiness');
+    await click(selector('mechanical-body-'+bodyId));
+    assert(await evaluate('document.querySelector("[data-testid=runtime-native-download-cached]")?.disabled'),'Body reselection revived a revoked native receipt');
+    checks.push('same-revision body switches revoke cached STEP and pinned evidence readiness');
   }
+  const geometrySamples=[];const beforeSwitches=await revision();
+  for(let cycle=0;cycle<6;cycle++){
+    for(const target of [otherBodyId,bodyId]){await click(selector('mechanical-body-'+target));await settleFrames();
+      geometrySamples.push(Number(await evaluate('document.querySelector("[data-testid=mechanical-canvas] canvas")?.dataset.geometryCount')));}
+  }
+  assert(await revision()===beforeSwitches,'Repeated inspection altered authoritative history');
+  assert(geometrySamples.every(n=>Number.isFinite(n)&&n>0&&n<=3),'Disposable viewport geometries accumulate across selected-body switches');
+  record.viewport={method:'Host-observed real pointer/keyboard action plus two animation-frame settlement; includes CDP overhead; software rendering, not owner hardware.',
+    interactionSamples,selectedBodySwitches:geometrySamples.length,geometrySamples,
+    minMs:Math.min(...interactionSamples.map(x=>x.elapsedMs)),maxMs:Math.max(...interactionSamples.map(x=>x.elapsedMs))};
+  checks.push('twelve source-neutral body switches keep disposable viewport geometry allocations bounded');
   assert(exceptions.length===0,'Unexpected browser exceptions: '+JSON.stringify(exceptions));
   record.status='PASS';record.checkCount=checks.length;
-  writeFileSync(join(out,'browser.log'),browserLog);
-  console.log('MECHANICAL_WORKBENCH_BROWSER_PASS '+JSON.stringify(record));
 }catch(error){
   record.failure=String(error?.stack||error);console.error('MECHANICAL_WORKBENCH_BROWSER_FAIL '+record.failure);
   if(socket?.readyState===WebSocket.OPEN){try{await screenshot('failure');}catch{}}
   process.exitCode=1;
 }finally{
-  mkdirSync(out,{recursive:true});writeFileSync(join(out,'report.json'),JSON.stringify(record,null,2)+'\n');
-  writeFileSync(join(out,'browser.log'),browserLog);
+  if(socket?.readyState===WebSocket.OPEN){try{await Promise.race([send('Browser.close').catch(()=>{}),pause(2000)]);}catch{}}
   for(const request of pending.values()){clearTimeout(request.timer);request.reject(Error('Browser qualification finished'));}
   pending.clear();try{socket?.close();}catch{}
-  for(const child of children.reverse()){try{child.kill('SIGTERM');}catch{}}
-  await pause(100);rmSync(profile,{recursive:true,force:true});
+  for(const child of children.reverse()){try{await stopChild(child);}catch{}}
+  try{await rm(profile,{recursive:true,force:true,maxRetries:12,retryDelay:100});record.profileCleanup='removed';}
+  catch(error){record.status='FAILED';record.cleanupFailure=String(error?.message||error);process.exitCode=1;}
+  record.exceptions=exceptions;mkdirSync(out,{recursive:true});
+  writeFileSync(join(out,'report.json'),JSON.stringify(record,null,2)+'\n');
+  writeFileSync(join(out,'browser.log'),browserLog);
+  writeFileSync(join(out,'network.json'),JSON.stringify(network,null,2)+'\n');
+  if(record.status==='PASS')console.log('MECHANICAL_WORKBENCH_BROWSER_PASS '+JSON.stringify(record));
 }
-

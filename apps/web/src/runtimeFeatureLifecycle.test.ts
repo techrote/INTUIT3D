@@ -76,5 +76,5 @@ test('unsupported source deletion and double restoration cannot mutate authorita
   assert.equal(state(restoreModelFeature(deleted,'cut'),'cut'),'pending_exact_provider');
   assert.equal(serializeModelSession(initial),saved);
   const foreign=newModelPlateSession('workbench.other');
-  assert.throws(()=>reopenModelSession(serializeModelSession(foreign).replaceAll('sketch.plate','sketch.foreign')),/supported plate\/sketch\/cut history|Missing authoritative/);
+  assert.throws(()=>reopenModelSession(serializeModelSession(foreign).replaceAll('sketch.plate','sketch.foreign')),/outside the supported|Missing authoritative/);
 });

@@ -175,3 +175,54 @@ test('optional genuine pinned provider runs four authored/reopened mechanical pr
     }
   }finally{if(!retained)await rm(directory,{recursive:true,force:true});}
 });
+
+test('optional genuine selected-body native STEP travels through paired loopback and current session custody',{
+  skip:!process.env.INTUIT3D_OCCT8_WORKER,
+},async()=>{
+  if(process.env.INTUIT3D_NATIVE_SOURCE_COMMIT)
+    assert.match(process.env.INTUIT3D_NATIVE_SOURCE_COMMIT,/^[0-9a-f]{40}$/,'exact native source commit required');
+  const workerSha256=digest(await readFile(process.env.INTUIT3D_OCCT8_WORKER));
+  let current=runtime.reopen(runtime.save(cut(start(),{kind:'circle',centerXmm:17,centerYmm:0,outerRadiusMm:2},
+    {kind:'through_all'})));
+  const bridge=await startLocalPinnedOcct8Bridge({runtime,model,plateContract,analyticProfileContract:contract,
+    workerExecutable:process.env.INTUIT3D_OCCT8_WORKER,
+    runPinnedOcct8Plate:async()=>{throw new Error('selected analytic body cannot use legacy fallback');},
+    runPinnedOcct8AnalyticProfile,timeoutMs:45000});
+  const session=createLivePlateSession({runtime,readCurrentHistory:()=>current,publishHistory:h=>{current=h;}});
+  const retained=process.env.INTUIT3D_ANALYTIC_NATIVE_EVIDENCE_DIR;
+  try{
+    for(const [index,depthMm] of [12,14].entries()){
+      if(index){
+        const body=inspectMechanicalBodies(current,{runtime})[0];
+        session.applyEdit(h=>editMechanicalBody(h,{...common(h,'native.edit.depth'),bodyId:body.bodyId,
+          expectedSketchSignature:body.sketchSignature,shape:body.shape,depthMm},{runtime}));
+        assert.equal(session.currentStep({targetBodyId:'body.0'}),null);
+      }
+      const evaluation=await session.evaluate({url:bridge.url,token:bridge.token,targetBodyId:'body.0',
+        requestId:'native.loopback.'+index,requiredBackend:'OCCT-cxx-8.0.1',exportStep:true,deadlineMs:60000});
+      assert.equal(evaluation.kind,'experimental_body_evaluated',JSON.stringify(evaluation));
+      assert.ok(Math.abs(evaluation.result.observed.source.volumeMm3-Math.PI*(625-100-4)*depthMm)<1e-6);
+      const capture=session.captureCurrentStepEvidence({targetBodyId:'body.0',requiredBackend:'OCCT-cxx-8.0.1'});
+      assert.ok(capture);assert.equal(capture.receipt.source.archiveSha256,digest(Buffer.from(capture.archive)));
+      assert.equal(capture.receipt.step.sha256,digest(capture.stepBytes));
+      assert.equal(capture.receipt.producer.targetBodyId,'body.0');
+      assert.match(Buffer.from(capture.stepBytes).toString('utf8'),/^ISO-10303-21;/);
+      if(retained){
+        await mkdir(retained,{recursive:true});
+        const prefix=join(retained,'native-loopback-'+index);
+        await writeFile(prefix+'.model.json',capture.archive);
+        await writeFile(prefix+'.receipt.json',JSON.stringify(capture.receipt,null,2)+'\n');
+        await writeFile(prefix+'.evaluation.json',JSON.stringify(evaluation.result,null,2)+'\n');
+        await writeFile(prefix+'.step',capture.stepBytes);
+      }
+    }
+    assert.equal(digest(await readFile(process.env.INTUIT3D_OCCT8_WORKER)),workerSha256,
+      'native executable identity changed during loopback qualification');
+    if(retained)await writeFile(join(retained,'native-loopback-execution.json'),JSON.stringify({
+      format:'intuit3d.native-loopback-execution-identity',version:1,workerSha256,
+      nativeSourceCommit:process.env.INTUIT3D_NATIVE_SOURCE_COMMIT??null,
+      testSourceSha256:digest(await readFile(fileURLToPath(import.meta.url))),
+      authority:'experimental same-engine source/STEP evidence; independent importer remains a separate gate',
+    },null,2)+'\n');
+  }finally{session.cancel();await bridge.close();}
+});

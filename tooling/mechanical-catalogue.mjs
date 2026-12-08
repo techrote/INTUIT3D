@@ -47,8 +47,10 @@ function sourceOnly(){
     const edited=exerciseMechanicalHistory(s,spec);entry.edited=record('edited',edited.definition);
     s.session.cancel();specimens.push(entry);
   }
+  const sourceCommit=process.env.INTUIT3D_SOURCE_COMMIT||git('rev-parse','HEAD');
+  assert.match(sourceCommit,/^[a-f0-9]{40}$/);
   json(dir,'CATALOGUE.json',{format:'intuit3d.mechanical-specimen-library/v1',
-    evidence:'source_analytic_only',sourceCommit:git('rev-parse','HEAD'),specimens});
+    evidence:'source_analytic_only',sourceCommit,specimens});
   verify();
 }
 function pinned(path,expected,label){

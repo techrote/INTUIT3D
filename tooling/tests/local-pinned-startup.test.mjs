@@ -26,9 +26,7 @@ test('pinned direct host refuses arbitrary binary even with supplied digest',()=
     INTUIT3D_OCCT8_WORKER_SHA256:'0'.repeat(64)
   });
   assert.equal(run.status,2,run.stderr);
-  assert.match(run.stderr,process.platform==='linux'
-    ? /pinned worker SHA-256 mismatch|pinned worker path must be canonical/
-    : /requires Linux/);
+  assert.match(run.stderr,/pinned worker SHA-256 mismatch|pinned worker path must be canonical|requires Linux/);
   assert.doesNotMatch(run.stdout,/LOCAL_PROVIDER_URL=/);
 });
 

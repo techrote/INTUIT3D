@@ -20,7 +20,7 @@ const args=process.argv.slice(2);
 if(args.length===1 && (args[0]==='--help'||args[0]==='-h')){
   console.log('Usage: npm run dev:local [-- --smoke] [--pinned]');
   console.log('Default: local model-backed CAD UI plus experimental OCP companion.');
-  console.log('--pinned: explicitly launch an independently SHA-pinned Linux OCCT8 worker from INTUIT3D_OCCT8_WORKER and INTUIT3D_OCCT8_WORKER_SHA256.');
+  console.log('--pinned: launch a SHA-pinned Linux worker or manifest-verified Windows OCCT8 runtime.');
   console.log('--smoke verifies both loopback servers and exits without requesting geometry.');
   process.exit(0);
 }
