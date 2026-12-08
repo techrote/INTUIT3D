@@ -212,9 +212,9 @@ async function runLocalPlate(requestInput, {
       if (process.platform === 'win32') child.kill('SIGINT');
       else process.kill(-child.pid, 'SIGINT');
     } catch { /* Already exited. */ }
-    // SIGINT lets Python unwind the worker's subprocess-supervision finally.
-    // Escalation prevents an indefinitely hung parent, but Windows tree
-    // cleanup is not qualified as a full native containment guarantee.
+    // POSIX SIGINT lets Python unwind its worker supervision. The pinned
+    // Windows one-shot bridge owns a kill-on-close Job Object established
+    // before native spawn. Other injected supervisors own their containment.
     killTimer ??= setTimeout(() => {
       if (closed) return;
       try {
@@ -375,6 +375,8 @@ async function runLocalPlate(requestInput, {
     signal?.removeEventListener('abort', onAbort);
     if (watchdog) clearTimeout(watchdog);
     if (killTimer) clearTimeout(killTimer);
-    await fs.rm(folder, {recursive:true,force:true});
+    // Job Object teardown can finish just after the Python process close event.
+    // Retry Windows sharing violations briefly; never hide failed cleanup.
+    await fs.rm(folder, {recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 }

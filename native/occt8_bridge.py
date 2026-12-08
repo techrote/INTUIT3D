@@ -15,7 +15,7 @@ import tempfile
 import time
 from plate_envelope import require_plate_vertex_envelope_mm
 from protocol import validate_request, validate_result, analytic_invariants, close
-from process_supervision import run_isolated_worker
+from process_supervision import run_isolated_worker, contain_one_shot_supervisor
 from occt8_profile_contract import (SCHEMA as PROFILE_SCHEMA, canonical_profile_request,
                                    validate_profile_request, validate_profile_result)
 from occt8_orthogonal_contract import (
@@ -241,7 +241,15 @@ def main() -> int:
                    help="require independent plate-subset STEP geometry readback, not general interoperability")
     args = p.parse_args()
     try:
-        response = execute(json.load(sys.stdin), worker=args.worker,
+        request = json.load(sys.stdin)
+        try:
+            contain_one_shot_supervisor()
+        except OSError as exc:
+            print(json.dumps({"protocol": request.get("protocol") if isinstance(request, dict) else None,
+                              "requestId": request.get("requestId") if isinstance(request, dict) else None,
+                              "status": "worker_crash", "message": f"native process containment unavailable: {exc}"}))
+            return 2
+        response = execute(request, worker=args.worker,
                            step_output=args.step_output, timeout=args.timeout,
                            cross_version_audit=args.cross_version_step_audit,
                            part21_audit=args.part21_step_audit)
