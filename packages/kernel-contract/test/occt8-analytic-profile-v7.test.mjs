@@ -26,6 +26,18 @@ for(const [name,mutate] of [
 ])test('reject forged receipt '+name,()=>{const q=circleRequest(),r=receipt(q);mutate(r);assert.throws(()=>assess(q,r,{currentRevision:q.revision}));});
 test('stale revision and original STEP identity are fenced',()=>{const q=circleRequest(),r=receipt(q);assert.equal(assess(q,r,{currentRevision:q.revision+1}).code,'stale_revision');q.exportStep=true;r.stepWritten=true;r.stepReadback=copy(r.source);r.stepPath='/tmp/evidence.step';r.stepSha256='a'.repeat(64);r.stepVerification='occt-8.0.1-same-engine';assert.equal(assess(q,r,{currentRevision:q.revision}).step,'same_engine_readback_reported');r.stepReadback.volumeMm3++;assert.throws(()=>assess(q,r,{currentRevision:q.revision}));});
 
+for(const kind of ['circle','rectangle'])test(kind+' blind floor uses the fixed contact refusal band without converting to through',()=>{
+ const q=circleRequest();q.cuts=[q.cuts.find(c=>c.kind===kind)];
+ for(const floor of [0.9e-6,1e-7,1e-8]){
+  q.cuts[0].cutDepthMm=q.profile.thickness-floor;
+  assert.throws(()=>parse(q),/blind cut leaves less/);
+ }
+ for(const floor of [0,1.1e-6,2e-6]){
+  q.cuts[0].cutDepthMm=q.profile.thickness-floor;
+  assert.equal(parse(q).cuts[0].cutDepthMm,q.cuts[0].cutDepthMm,'never adjust semantic depth');
+ }
+});
+
 test('concentric blind counterbore removes annular material and retains the shaft wall',()=>{
  const q=counterboreRequest(),m=expected(q);assert.deepEqual(parse(q),q);
  const stock=Math.PI*(30**2-8**2)*16,removed=Math.PI*(18**2-8**2)*6+Math.PI*2.5**2*16;
