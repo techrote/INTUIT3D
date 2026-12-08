@@ -102,7 +102,8 @@ const executable=()=>{
   }throw Error('No Chromium executable installed; graphical qualification not executed');
 };
 const record={format:'intuit3d.mechanical-workbench-browser/v1',status:'FAILED',nativeGeometryExecuted:false,
-  ownerHardwareQualified:false,checks,source:process.env.GITHUB_SHA??null};
+  ownerHardwareQualified:false,checks,source:process.env.GITHUB_SHA||spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim()||null,
+  sourceDirty:spawnSync('git',['diff','--quiet']).status!==0};
 try{
   mkdirSync(out,{recursive:true});mkdirSync(downloads,{recursive:true});
   if(!process.env.INTUIT3D_MECHANICAL_ORIGIN){

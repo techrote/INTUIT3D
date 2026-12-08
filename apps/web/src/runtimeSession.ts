@@ -28,6 +28,7 @@ import { commitUndoableParameterInspectorEdit, PARAMETER_INSPECTOR_FORMAT, PARAM
 import * as sketch from '@intuit3d/sketch';
 import * as discovery from '@intuit3d/sketch/profile-discovery/v1';
 import { createWorkflowRuntime } from '@intuit3d/workflow-runtime';
+import {inspectMechanicalBodies} from '@intuit3d/workflow-runtime/mechanical-authoring/v1';
 import type { UndoHistory } from '@intuit3d/model/transactions';
 import type { RuntimeReport, RuntimeFeature, SketchConstraintBatchResult } from '@intuit3d/workflow-runtime';
 import type { SketchDocument, PlateProfile } from '@intuit3d/sketch';
@@ -100,6 +101,7 @@ export function modelHoleIsCartesian(h: ModelSession, hole: ModelHole): boolean 
  * editable diagnostics; the separate RuntimeReport marks geometry unresolved.
  * Relative edge holes have distanceX/Y anchors, not fabricated fixed centres. */
 export function modelHoleValues(h: ModelSession): Record<ModelHole, ModelHoleDimensions> {
+  if(!model.featuresOf(h.document).some(f=>f.id==='sketch.plate'&&f.kind==='sketch'))return {};
   const source = sketchSource(h), constraints = source.constraints;
   const requiresSolve = source.circles.some(c=>!modelHoleIsCartesian(h,c.id));
   const solution = requiresSolve ? sketch.solveSketch(source) : null;
@@ -427,11 +429,13 @@ export function newModelEmptySketchSession(projectId = 'workbench.empty.one'): M
 
 /** Generic drawn contours do not have the historical fixture's dimension IDs. */
 export function modelSketchHasPlateDimensions(h:ModelSession):boolean {
+  if(!model.featuresOf(h.document).some(f=>f.id==='sketch.plate'&&f.kind==='sketch'))return false;
   const ids=new Set(sketchSource(h).constraints.map(c=>c.id));
   return ['width','height','holeA:fixed','holeB:fixed',
     'holeA:diameter'].every(id=>ids.has(id));
 }
 export function modelSketchIsEmpty(h:ModelSession):boolean {
+  if(!model.featuresOf(h.document).some(f=>f.id==='sketch.plate'&&f.kind==='sketch'))return false;
   const source=sketchSource(h);
   return !source.points.length&&!source.lines.length&&!source.circles.length&&
     !source.constraints.length;
@@ -826,10 +830,24 @@ export function reopenModelSession(text: string): ModelSession {
   const rows=model.featureTimelineOf(h.document);
   const active=model.featuresOf(h.document);
   const living=new Map(active.map(f=>[f.id,f]));
+  // RUNTIME owns mechanical inventory, including blocked consumers whose source
+  // was removed. Reopening must preserve those references for explicit repair.
+  const mechanical=inspectMechanicalBodies(h,{runtime});
+  const mechanicalConsumers=new Set(mechanical.flatMap(body=>
+    [body.extrudeFeatureId,...body.cuts.map(cut=>cut.cutFeatureId)]));
+  const mechanicalSources=new Set(mechanical.flatMap(body=>
+    [body.sketchFeatureId,...body.cuts.map(cut=>cut.sketchFeatureId)]));
+  const mechanicalSketch=(f:model.Feature):boolean=>{
+    const raw=f.payload.mechanicalProfile;
+    return f.kind==='sketch'&&!!raw&&typeof raw==='object'&&!Array.isArray(raw)&&
+      raw.format==='intuit3d.sketch.mechanical-profile-authoring'&&raw.version===1&&
+      typeof raw.kind==='string'&&['circle','annulus','rectangle','obround'].includes(raw.kind);
+  };
   const supported=(id:string):boolean=>{
     if(['sketch.plate','plate','cut'].includes(id))return true;
     const f=living.get(id);
     if(f?.kind==='parameter')return true;
+    if(f&&(mechanicalConsumers.has(f.id)||(f.kind==='sketch'&&mechanicalSources.has(f.id))||mechanicalSketch(f)))return true;
     // The Workbench accepts only FEATUREOPS-authored local_xy profile solids
     // anchored to its one source sketch. RUNTIME still validates the journal
     // and sketch on Worker import; no mesh or STEP is imported as authority.
@@ -851,12 +869,11 @@ export function reopenModelSession(text: string): ModelSession {
     }
     return false;
   };
-  if(!rows.some(t=>t.featureId==='sketch.plate'&&t.active) ||
-      rows.some(t=>t.active&&!supported(t.featureId)))
-    throw Error('Archive does not contain the supported plate/sketch/cut history.');
-  // Additional named INTENT parameters are safe semantic sources, not a new
-  // unsupported solid/mesh. Keep the rest of this plate workbench's bounded
-  // feature inventory while preserving genuine multi-row archive history.
+  if(rows.some(t=>t.active&&!supported(t.featureId)))
+    throw Error('Archive contains operations outside the supported sketch, mechanical-body, cut and parameter workbench.');
+  // No legacy fixture is synthesized for a mechanical archive. The legacy
+  // inspectors project an empty inventory when sketch.plate is absent; any
+  // actual legacy source retains its existing validation and edit contracts.
   modelHoleValues(h);
   // A genuine user-drawn contour is not obliged to contain seeded fixture IDs.
   if(modelSketchHasPlateDimensions(h)) {

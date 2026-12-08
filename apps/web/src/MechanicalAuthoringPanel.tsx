@@ -37,6 +37,7 @@ export function MechanicalAuthoringPanel({history,bodies,selectedBodyId,disabled
       shape:draftFromShape(body.shape),depthMm:String(body.depthMm)});
   };
   useEffect(()=>{loadBody(selected);setCutEditor(null);setFailure(null);},[selectedBodyId,history.document.projectId]);
+  useEffect(()=>{setFailure(null);},[history]);
   const report=(error:unknown)=>{const text=error instanceof Error?error.message:String(error);setFailure(text);onMessage('Mechanical operation refused: '+text);};
   const publish=(next:ModelSession,source:ModelSession,label:string,bodyId:string)=>{
     if(!onCommit(next,source))throw Error('The source changed before publication. Review the current body and retry.');

@@ -1163,7 +1163,8 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     // A removed extrusion remains the selected recoverable tombstone after
     // reopening; only a never-extruded sketch selects the source sketch.
     setSketchMode(!hasPlate);setSelected(plateRows.length?'plate':'sketch.plate');
-    setMechanicalBodyId('');resetNativeTarget('legacy:cut');
+    setMechanicalBodyId('');setMechanicalOpen(inspectMechanicalBodies(pendingImport.history,{runtime}).length>0);
+    resetNativeTarget('legacy:cut');
     setActiveHole(null);setPendingImport(null);setFeatureCombo(null);
     setMessage(pendingImport.origin==='recovery'?'Local recovery restored as an unexported authoritative model; save an archive to retain a filesystem copy.':'Model archive reopened with durable feature IDs, undo/redo and no cached meshes.');
   };
