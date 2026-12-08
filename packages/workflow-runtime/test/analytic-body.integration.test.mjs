@@ -136,6 +136,28 @@ test('body client rejects wrong body and wrong STEP identity returned by otherwi
   }finally{await bridge.close();}
 });
 
+test('selected-body client never admits a reply decoded after cancellation, even when fetch ignores the signal',async()=>{
+  const current=start(shapes[0]);let providerCalls=0;
+  const bridge=await host(async(...args)=>{providerCalls++;return syntheticNative(...args);});
+  try{
+    for(const [stage,exportStep] of [['pairing',false],['body',false],['body',true]]){
+      const controller=new AbortController(),before=providerCalls;
+      const fetchImpl=async(url,options)=>{
+        // Actual authenticated HTTP transport, but deliberately noncooperative
+        // cancellation after reply decoding. No native geometry is claimed.
+        const response=await fetch(url,{...options,signal:undefined}),value=await response.json();
+        if(stage==='pairing'?String(url).endsWith('/capabilities'):String(url).endsWith('/body/evaluate'))controller.abort();
+        return {ok:response.ok,json:async()=>value};
+      };
+      const outcome=await evaluateLocalPlate({url:bridge.url,token:bridge.token,runtime,readCurrentHistory:()=>current,
+        targetBodyId:'body.0',requestId:'cancel.'+stage+'.'+exportStep,exportStep,signal:controller.signal,fetchImpl});
+      assert.equal(outcome.kind,'unresolved');assert.equal(outcome.code,'cancelled');
+      assert.equal(outcome.artifact,null);
+      if(stage==='pairing')assert.equal(providerCalls,before,'cancelled pairing must not dispatch a body request');
+    }
+  }finally{await bridge.close();}
+});
+
 test('same-revision source replacement invalidates a noncooperative native result',async()=>{
   let current=start(shapes[0]);const original=current;
   let entered,release;
