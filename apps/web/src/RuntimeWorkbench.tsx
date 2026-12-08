@@ -291,8 +291,10 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     // An accepted journal change may trigger a new native evaluation, but a
     // burst of sketch drags coalesces and unsupported profiles stay pending.
     if(autoNative && nativeUrl.trim() && /^[a-f0-9]{64}$/.test(nativeToken.trim()) &&
-        previewModelProfile(inspectModelSession(next)) &&
-        inspectModelSession(next).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
+        (mechanicalBodyId
+          ?inspectMechanicalBodies(next,{runtime}).some(body=>body.bodyId===mechanicalBodyId&&body.editable)
+          :previewModelProfile(inspectModelSession(next)) &&
+            inspectModelSession(next).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider'))){
       const expectedTicket=nativeTicket.current;
       autoNativeTimer.current=setTimeout(()=>{
         autoNativeTimer.current=null;
@@ -467,16 +469,22 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       :!plateAuthored&&sketchProfile?{profile:sketchProfile,thickness:0}:null;
   },[solidProfile,sketchProfile,renderSketch,cutActive,plateAuthored,
     generalSolid,generalCutActive]);
+  const nativeSelection=mechanicalBodyId?{targetBodyId:mechanicalBodyId}:undefined;
+  const viewportPreviewAvailable=selectedMechanical?!!mechanicalView:!!geom;
+  const nativeReady=mechanicalBodyId
+    ?!!selectedMechanical?.editable&&!!selectedMechanical.terminalFeatureId&&
+      selectedMechanical.cuts.every(cut=>cut.status==='pending_exact_provider')
+    :Boolean(geom&&cutActive&&!generalSolid);
   // RUNTIME, not a React success flag, owns STEP/source/backend provenance.
   // Read only when the journal or an attempt changes; never sample a stale
   // receipt merely because the model revision number still matches.
   const nativeSnapshot=useMemo(()=>{
     const state=nativeSession.current!.refresh();
     const backend=state.stepAvailability==='unavailable'?null:
-      nativeSession.current!.currentStepReceipt()?.producer.backend??null;
+      nativeSession.current!.currentStepReceipt(nativeSelection)?.producer.backend??null;
     return {stepAvailability:state.stepAvailability,
-      indicator:describeNativeStep(state,backend,Boolean(geom&&cutActive&&!generalSolid))};
-  },[history,geom,cutActive,nativeBusy,nativeReport,nativeEvidence,pinnedEvidenceReady,nativeUrl,nativeToken]);
+      indicator:describeNativeStep(state,backend,nativeReady)};
+  },[history,geom,cutActive,mechanicalBodyId,nativeReady,nativeBusy,nativeReport,nativeEvidence,pinnedEvidenceReady,nativeUrl,nativeToken]);
   const nativeIndicator=nativeSnapshot.indicator;
   const faults=useMemo(()=>modelDiagnostics(report),[report]);
   const plate=report.features.find(f=>f.featureId==='plate');
@@ -1166,7 +1174,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     // downloading those bytes must identify them as LAST GOOD, not latest.
     const coordinator=nativeSession.current;
     const state=coordinator?.refresh();
-    const receipt=coordinator?.currentStepReceipt();
+    const receipt=coordinator?.currentStepReceipt(nativeSelection);
     const step=receipt?.step;
     const availability=state?.stepAvailability;
     if(!receipt||!step||!state||
@@ -1193,7 +1201,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
    * A synthetic/OCP receipt cannot make this gate ready, and no payload is
    * sampled from separate mutable React/model/STEP variables after capture. */
   const downloadPinnedEvidence=()=>{
-    const capture=nativeSession.current?.captureCurrentStepEvidence();
+    const capture=nativeSession.current?.captureCurrentStepEvidence(nativeSelection);
     if(!capture){
       setPinnedEvidenceReady(false);
       setNativeReport('Pinned STEP custody unavailable: no current-revision OCCT8 C++ receipt. Rebuild with the pinned provider; experimental OCP is not acceptable.');
@@ -1219,11 +1227,12 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const rebuildNative=async(action:'prepare'|'experimental-step'|'pinned-evidence')=>{
     const id=++nativeTicket.current;
     const current=liveHistory.current;
-    if(selectedMechanical){
-      invalidateNative();setNativeReport('Mechanical native export is awaiting the integrated v7 route. The plate route cannot export a different selected body.');return;
-    }
-    if(!inspectModelSession(current).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
-      invalidateNative();setNativeReport('No STEP published: current authored cut is not ready. Repair the source and explicit body target.');
+    const selectedBody=mechanicalBodyId
+      ?inspectMechanicalBodies(current,{runtime}).find(body=>body.bodyId===mechanicalBodyId):null;
+    if(mechanicalBodyId
+      ?!selectedBody?.editable||!selectedBody.terminalFeatureId||selectedBody.cuts.some(cut=>cut.status!=='pending_exact_provider')
+      :!inspectModelSession(current).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
+      invalidateNative();setNativeReport('No STEP published: the selected operation is not ready. Repair its source profile and explicit body target.');
       return;
     }
     setNativeBusy(true);setPinnedEvidenceReady(false);setNativeReport(null);setNativeEvidence(null);
@@ -1231,6 +1240,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       const outcome=await nativeSession.current!.evaluate({
         url:nativeUrl.trim(),token:nativeToken.trim(),
         requestId:`workbench.step.${current.document.revision}.${crypto.randomUUID().replaceAll('-','')}`,
+        ...(mechanicalBodyId?{targetBodyId:mechanicalBodyId}:{}),
         exportStep:true,
       });
       if(id!==nativeTicket.current)return;
@@ -1240,7 +1250,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       }
       // A physical report never overrides the authoritative browser preview;
       // only the live RUNTIME session may release revision-fenced STEP bytes.
-      const step=nativeSession.current?.currentStep();
+      const step=nativeSession.current?.currentStep(nativeSelection);
       if(!step || outcome.exactAuthority!==false || outcome.independentInteroperability!==false){
         setNativeReport('No STEP published: stale revision or unacceptable exactness claim.');
         return;
@@ -1254,8 +1264,10 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       const volumeMm3=source?.valid===true && typeof source.volumeMm3==='number' &&
         Number.isFinite(source.volumeMm3) && source.volumeMm3>0 ? source.volumeMm3:null;
       setNativeEvidence({revision:outcome.source.revision,solidCount,volumeMm3,
-        holeCount:outcome.result.intendedPlate?.holes?.length??0});
-      const pinned=!!nativeSession.current?.currentStepReceipt({requiredBackend:'OCCT-cxx-8.0.1'});
+        holeCount:outcome.kind==='experimental_body_evaluated'
+          ?outcome.result.intendedProfile.holes.length+outcome.result.intendedCuts.length
+          :outcome.result.intendedPlate?.holes?.length??0});
+      const pinned=!!nativeSession.current?.currentStepReceipt({...nativeSelection,requiredBackend:'OCCT-cxx-8.0.1'});
       setPinnedEvidenceReady(pinned);
       if(action==='pinned-evidence') downloadPinnedEvidence();
       else if(action==='experimental-step') downloadCachedStep();
@@ -1328,7 +1340,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     <header className="titlebar">
       <div className="identity"><strong>INTUIT<span>3D</span></strong><small>MODEL-BACKED CAD</small></div>
       <div className="title-divider"/>
-      <div className="project-title">{plateAuthored?'Mounting plate':'Sketch project'} · <span data-testid="runtime-revision">revision {report.revision}</span></div>
+      <div className="project-title">{mechanicalBodies.length?'Mechanical project':plateAuthored?'Mounting plate':'Sketch project'} · <span data-testid="runtime-revision">revision {report.revision}</span></div>
       <div className="title-actions">
         <button className="ribbon-button" data-testid="runtime-new-plate"
           onClick={()=>{cancelActiveImport();setPendingImport({
@@ -1386,7 +1398,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           onClick={()=>document.querySelector('[data-testid="runtime-native-panel"]')?.scrollIntoView({block:'start'})}>Native STEP</button>
         <button type="button" className={circleDrawing.phase!=='idle'?'ribbon-button active':'ribbon-button'}
           data-testid="runtime-circle-tool" aria-pressed={circleDrawing.phase!=='idle'}
-          disabled={!geom || !!pendingImport}
+          disabled={!!selectedMechanical || !geom || !!pendingImport}
           onClick={()=>{
             if(circleDrawing.phase!=='idle'){setCircleDrawing({phase:'idle'});setMessage('Circle sketch cancelled.');}
             else{setSketchMode(true);setCircleDrawing({phase:'centre'});setMessage('Circle: click a centre, then click a radius. Escape cancels.');}
@@ -1403,7 +1415,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
         <span className="ribbon-label">SKETCH PROFILE</span>
         <button type="button" className={profilePickMode?'ribbon-button active':'ribbon-button'}
           data-testid="runtime-profile-select-mode" aria-pressed={profilePickMode}
-          disabled={!geom||!!pendingImport||!!loadingFile||circleDrawing.phase!=='idle'}
+          disabled={!!selectedMechanical||!geom||!!pendingImport||!!loadingFile||circleDrawing.phase!=='idle'}
           onClick={()=>{
             setSketchMode(true);setProfilePickMode(previous=>!previous);
             setMessage('Click strictly inside an admitted sketch contour to select it. Boundary/void hits are refused.');
@@ -1488,11 +1500,11 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           }} onMessage={setMessage}/>
         <div className="browser-footnote">Semantic history is persisted by INTENT. The mesh is disposable; no topology IDs are taken from triangles.</div>
       </aside>
-      <main className="editor-center" aria-label="Model-backed plate editor">
+      <main className="editor-center" aria-label="Model-backed CAD editor">
         <div className="viewport-header">
           <div className="view-label"><strong>{selectedMechanical?(renderSketch?'Mechanical sketch XY':'Mechanical solid preview'):renderSketch?'Sketch XY · solved profiles':cutActive||generalCutActive?'3D cut-intent preview':'3D uncut extrusion preview'}</strong>
-            <span>{geom?'Public SKETCH solver + profile admission':'Invalid or unresolved geometry'}</span></div>
-          <span className={geom?'preview-tag':'preview-tag stale'}>{geom?'TESSELLATED PREVIEW · NOT EXACT':'NO CURRENT VALID MESH'}</span>
+            <span>{viewportPreviewAvailable?'Public SKETCH solver + profile admission':'Invalid or unresolved geometry'}</span></div>
+          <span className={viewportPreviewAvailable?'preview-tag':'preview-tag stale'}>{viewportPreviewAvailable?'TESSELLATED PREVIEW · NOT EXACT':'NO CURRENT VALID MESH'}</span>
         </div>
         <div className="viewport-stage">
           {selectedMechanical?(mechanicalView?<MechanicalViewport body={mechanicalView} sketchMode={renderSketch}
@@ -1539,7 +1551,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
               onContourEdgeDrag={(id,start,target)=>editDrawnEdge(id,start,target)}
               onContourEdgeOffset={(id,amount)=>editDrawnEdge(id,undefined,undefined,amount)}/>:
             <div className="empty-overlay" data-testid="runtime-empty">Current dimensions cannot produce an admitted sketch profile. No previous mesh is represented as current.</div>}
-          {geom&&!renderSketch&&displayedActiveHole&&layoutIds.length===1&&
+          {!selectedMechanical&&geom&&!renderSketch&&displayedActiveHole&&layoutIds.length===1&&
             layoutIds[0]===displayedActiveHole&&
             <SolidHoleQuickEdit
               key={displayedActiveHole+':'+history.document.revision}
@@ -1560,7 +1572,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
                 }
                 return dragHoleDiameter(displayedActiveHole,diameter);
               }}/>}
-          {geom&&<div className="runtime-mesh-caption" data-testid="runtime-boundary">
+          {!selectedMechanical&&geom&&<div className="runtime-mesh-caption" data-testid="runtime-boundary">
             {renderSketch?'Admitted 2D sketch':cutActive||generalCutActive?'Cut-intent preview':'Uncut extrusion preview'} · {geom.profile.outer.length} outline vertices · {geom.profile.holes.length} displayed circular holes · {plateActive||generalSolid?geom.thickness+' mm extrude preview':'no solid yet'} · no Boolean proof
           </div>}
           {sketchMode&&circleDrawing.phase!=='idle'&&<div className="runtime-mesh-caption" data-testid="runtime-circle-stage" role="status">
@@ -2099,7 +2111,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
         </details>
         <div className="inspector-section runtime-native" data-testid="runtime-native-panel">
           <div className="section-head">LOCAL NATIVE STEP · SOURCE-FENCED</div>
-          {selectedMechanical&&<p className="mechanical-help" data-testid="mechanical-native-pending">Selected body: {selectedMechanical.bodyId}. Exact export awaits the integrated v7 native route. No legacy plate STEP will be substituted.</p>}
+          {selectedMechanical&&<p className="mechanical-help" data-testid="mechanical-native-pending">Selected native target: <strong>{selectedMechanical.bodyId}</strong>. Export contains this body only; other authored bodies remain in the model archive. The pinned provider must validate its exact analytic profile and every cut.</p>}
           <p className="microcopy" data-testid="runtime-native-provider-state" role="status">
             <strong>{nativeIndicator.label}</strong> · {nativeIndicator.detail}
           </p>
@@ -2127,17 +2139,17 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           </label>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-build" onClick={()=>void rebuildNative('prepare')}
-            disabled={!!selectedMechanical || !geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
+            disabled={!nativeReady || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
             {nativeBusy?'Rebuilding local solid…':'Rebuild local solid + STEP'}
           </button>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-export" onClick={()=>void rebuildNative('experimental-step')}
-            disabled={!!selectedMechanical || !geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
+            disabled={!nativeReady || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
             {nativeBusy?'Building source-bound STEP…':'Build and download current STEP'}
           </button>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-download-cached"
-            disabled={nativeBusy || !!pendingImport || !nativeSession.current?.currentStep()}
+            disabled={nativeBusy || !!pendingImport || !nativeSession.current?.currentStep(nativeSelection)}
             onClick={downloadCachedStep}>{nativeSnapshot.stepAvailability==='last_good'
               ?'Download retained last-good STEP':'Download current STEP'}</button>
           <button type="button" className="ribbon-button runtime-native-export"
@@ -2146,7 +2158,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
             onClick={downloadPinnedEvidence}>Download pinned STEP evidence ZIP</button>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-build-pinned-evidence"
-            disabled={!!selectedMechanical || !geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}
+            disabled={!nativeReady || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}
             onClick={()=>void rebuildNative('pinned-evidence')}>
             {nativeBusy?'Evaluating native source…':'Build pinned STEP + download evidence ZIP'}
           </button>
@@ -2156,7 +2168,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
             data-testid="runtime-native-cancel" onClick={()=>{invalidateNative();setNativeReport('Native evaluation cancelled; no STEP published.');}}>Cancel native evaluation</button>}
           {nativeEvidence&&<div className="runtime-native-evidence" data-testid="runtime-native-evidence" role="status">
             <strong>Native provider result · revision {nativeEvidence.revision}</strong>
-            <span>Through-holes: {nativeEvidence.holeCount} · Solids: {nativeEvidence.solidCount??'not reported'} · Volume: {nativeEvidence.volumeMm3===null?'not reported':nativeEvidence.volumeMm3.toFixed(3)+' mm³'}</span>
+            <span>Profile voids / cuts: {nativeEvidence.holeCount} · Solids: {nativeEvidence.solidCount??'not reported'} · Volume: {nativeEvidence.volumeMm3===null?'not reported':nativeEvidence.volumeMm3.toFixed(3)+' mm³'}</span>
             <small>Provider-reported metrics when available; host STEP readback is same-engine only. Not production exactness or independent external CAD verification.</small>
           </div>}
           {nativeReport&&<p className="microcopy" role="status" data-testid="runtime-native-result">{nativeReport}</p>}
