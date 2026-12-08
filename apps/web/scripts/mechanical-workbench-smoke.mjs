@@ -14,7 +14,7 @@ import {setTimeout as pause} from 'node:timers/promises';
 const out=resolve(process.env.INTUIT3D_MECHANICAL_ARTIFACTS||'apps/web/browser-evidence-mechanical');
 const downloads=join(out,'downloads'),profile=mkdtempSync(join(tmpdir(),'intuit3d-mechanical-browser-'));
 const origin=process.env.INTUIT3D_MECHANICAL_ORIGIN||'http://127.0.0.1:4178';
-const children=[],pending=new Map(),exceptions=[],checks=[];
+const children=[],pending=new Map(),exceptions=[],checks=[],network=[];
 let socket,sequence=0,browserLog='';
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 const eventually=async(fn,label,attempts=100)=>{
@@ -24,7 +24,7 @@ const eventually=async(fn,label,attempts=100)=>{
   throw Error('Timed out: '+label);
 };
 const send=(method,params={})=>new Promise((resolve,reject)=>{
-  const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},15000);
+  const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},Math.min(60000,Math.max(5000,Number(process.env.INTUIT3D_BROWSER_CDP_TIMEOUT_MS)||15000)));
   pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}));
 });
 const evaluate=async(expression)=>{
@@ -129,13 +129,13 @@ try{
   const target=targets.find(t=>t.type==='page'&&t.webSocketDebuggerUrl);assert(target,'No Chromium page target');
   socket=new WebSocket(target.webSocketDebuggerUrl);
   socket.addEventListener('message',event=>{
-    const packet=JSON.parse(event.data);if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1'&&packet.method==='Runtime.consoleAPICalled')console.log('MECHANICAL_CONSOLE '+JSON.stringify(packet.params.args.map(a=>a.value??a.description)));if(packet.method==='Runtime.exceptionThrown')exceptions.push(packet.params.exceptionDetails);
+    const packet=JSON.parse(event.data);if(packet.method==='Network.requestWillBeSent')network.push({event:'request',url:packet.params.request.url,id:packet.params.requestId});if(packet.method==='Network.loadingFinished'||packet.method==='Network.loadingFailed'){const item={event:packet.method,id:packet.params.requestId,error:packet.params.errorText,bytes:packet.params.encodedDataLength};network.push(item);if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1')console.log('MECHANICAL_NETWORK '+JSON.stringify(item));}if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1'&&packet.method==='Runtime.consoleAPICalled')console.log('MECHANICAL_CONSOLE '+JSON.stringify(packet.params.args.map(a=>a.value??a.description)));if(packet.method==='Runtime.exceptionThrown')exceptions.push(packet.params.exceptionDetails);
     const request=pending.get(packet.id);if(!request)return;
     pending.delete(packet.id);clearTimeout(request.timer);
     packet.error?request.reject(Error(JSON.stringify(packet.error))):request.resolve(packet.result);
   });
   await eventually(()=>socket.readyState===WebSocket.OPEN,'CDP connection');
-  await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');
+  await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Network.enable');
   record.browser=await send('Browser.getVersion');
   await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
@@ -252,8 +252,9 @@ try{
   if(socket?.readyState===WebSocket.OPEN){try{await screenshot('failure');}catch{}}
   process.exitCode=1;
 }finally{
-  mkdirSync(out,{recursive:true});writeFileSync(join(out,'report.json'),JSON.stringify(record,null,2)+'\n');
+  record.exceptions=exceptions;mkdirSync(out,{recursive:true});writeFileSync(join(out,'report.json'),JSON.stringify(record,null,2)+'\n');
   writeFileSync(join(out,'browser.log'),browserLog);
+  writeFileSync(join(out,'network.json'),JSON.stringify(network,null,2)+'\n');
   for(const request of pending.values()){clearTimeout(request.timer);request.reject(Error('Browser qualification finished'));}
   pending.clear();try{socket?.close();}catch{}
   for(const child of children.reverse()){try{child.kill('SIGTERM');}catch{}}

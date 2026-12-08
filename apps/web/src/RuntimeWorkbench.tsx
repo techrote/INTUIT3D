@@ -41,7 +41,7 @@ import { checkedModelArchiveSize, modelArchiveDownloadName, modelArchiveSummary 
 import { deleteLocalRecovery, listLocalRecoveries, readLocalRecovery, storeLocalRecovery, type LocalRecoverySummary } from './modelRecovery';
 import { appendImportTrace, serializeImportTrace, type ImportTraceEntry, type ImportTraceStage } from './importTrace';
 import { describeNativeStep } from './nativeStepStatus';
-import {inspectMechanicalBodies,editMechanicalBody} from '@intuit3d/workflow-runtime/mechanical-authoring/v1';
+import {inspectMechanicalBodies,editMechanicalBody,inspectMechanicalBodyNativeReadiness} from '@intuit3d/workflow-runtime/mechanical-authoring/v1';
 import {MechanicalAuthoringPanel} from './MechanicalAuthoringPanel';
 import {MechanicalViewport,type MechanicalViewBody} from './MechanicalViewport';
 import type {MechanicalShapeValue} from './mechanicalDraft';
@@ -292,7 +292,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     // burst of sketch drags coalesces and unsupported profiles stay pending.
     if(autoNative && nativeUrl.trim() && /^[a-f0-9]{64}$/.test(nativeToken.trim()) &&
         (mechanicalBodyId
-          ?inspectMechanicalBodies(next,{runtime}).some(body=>body.bodyId===mechanicalBodyId&&body.editable)
+          ?inspectMechanicalBodyNativeReadiness(next,mechanicalBodyId,{runtime}).kind==='ready_for_native'
           :previewModelProfile(inspectModelSession(next)) &&
             inspectModelSession(next).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider'))){
       const expectedTicket=nativeTicket.current;
@@ -321,14 +321,16 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const generalBodies=useMemo(()=>generalProfileBodies(history),[history]);
   const mechanicalBodies=useMemo(()=>inspectMechanicalBodies(history,{runtime}),[history]);
   const selectedMechanical=mechanicalBodies.find(body=>body.bodyId===mechanicalBodyId)??null;
+  const mechanicalPreflight=useMemo(()=>mechanicalBodyId
+    ?inspectMechanicalBodyNativeReadiness(history,mechanicalBodyId,{runtime}):null,[history,mechanicalBodyId]);
   const mechanicalView=useMemo<MechanicalViewBody|null>(()=>{
     if(!selectedMechanical?.editable||!selectedMechanical.shape||selectedMechanical.depthMm===null||
-       selectedMechanical.cuts.some(cut=>!cut.shape||!['pending_exact_provider','preview_only'].includes(cut.status)))return null;
+       mechanicalPreflight?.kind!=='ready_for_native'||selectedMechanical.cuts.some(cut=>!cut.shape))return null;
     return {bodyId:selectedMechanical.bodyId,name:selectedMechanical.name,shape:selectedMechanical.shape,
       depthMm:selectedMechanical.depthMm,cuts:selectedMechanical.cuts.map(cut=>({
         cutFeatureId:cut.cutFeatureId,shape:cut.shape!,extent:cut.extent,
       }))};
-  },[selectedMechanical]);
+  },[selectedMechanical,mechanicalPreflight]);
   const selectMechanicalBody=(bodyId:string)=>{
     const body=inspectMechanicalBodies(liveHistory.current,{runtime}).find(item=>item.bodyId===bodyId);
     setMechanicalBodyId(bodyId);setMechanicalOpen(true);setSketchMode(false);
@@ -472,8 +474,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const nativeSelection=mechanicalBodyId?{targetBodyId:mechanicalBodyId}:undefined;
   const viewportPreviewAvailable=selectedMechanical?!!mechanicalView:!!geom;
   const nativeReady=mechanicalBodyId
-    ?!!selectedMechanical?.editable&&!!selectedMechanical.terminalFeatureId&&
-      selectedMechanical.cuts.every(cut=>cut.status==='pending_exact_provider')
+    ?mechanicalPreflight?.kind==='ready_for_native'
     :Boolean(geom&&cutActive&&!generalSolid);
   // RUNTIME, not a React success flag, owns STEP/source/backend provenance.
   // Read only when the journal or an attempt changes; never sample a stale
@@ -1227,12 +1228,12 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const rebuildNative=async(action:'prepare'|'experimental-step'|'pinned-evidence')=>{
     const id=++nativeTicket.current;
     const current=liveHistory.current;
-    const selectedBody=mechanicalBodyId
-      ?inspectMechanicalBodies(current,{runtime}).find(body=>body.bodyId===mechanicalBodyId):null;
+    const preflight=mechanicalBodyId?inspectMechanicalBodyNativeReadiness(current,mechanicalBodyId,{runtime}):null;
     if(mechanicalBodyId
-      ?!selectedBody?.editable||!selectedBody.terminalFeatureId||selectedBody.cuts.some(cut=>cut.status!=='pending_exact_provider')
+      ?preflight?.kind!=='ready_for_native'
       :!inspectModelSession(current).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
-      invalidateNative();setNativeReport('No STEP published: the selected operation is not ready. Repair its source profile and explicit body target.');
+      invalidateNative();setNativeReport(preflight?.kind==='unresolved'?'No STEP published: '+preflight.reason:
+        'No STEP published: the selected operation is not ready. Repair its source profile and explicit body target.');
       return;
     }
     setNativeBusy(true);setPinnedEvidenceReady(false);setNativeReport(null);setNativeEvidence(null);
@@ -1511,7 +1512,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
               disabled={!!pendingImport||!!loadingFile} depthBound={selectedMechanical.parameterBoundDepth}
               onShapeEdit={shape=>editMechanicalDirect(shape,mechanicalView.depthMm)}
               onDepthEdit={depth=>editMechanicalDirect(mechanicalView.shape,depth)}/>:
-              <div className="empty-overlay" data-testid="mechanical-invalid-preview">The selected mechanical body has an unresolved source or cut. Its semantic intent remains editable; no current solid preview is displayed.</div>):
+              <div className="empty-overlay" data-testid="mechanical-invalid-preview">{mechanicalPreflight?.kind==='unresolved'?mechanicalPreflight.reason:'The selected mechanical body has an unresolved source or cut.'} Its semantic intent remains editable; no current solid preview is displayed.</div>):
            emptySketch?<BlankSketchCanvas draft={blankDraft} disabled={!!pendingImport||!!loadingFile}
               runtimeReady={structuralContourRuntimeAvailable()}
               onBegin={startBlankDrawing} onPoint={addBlankVertex}
