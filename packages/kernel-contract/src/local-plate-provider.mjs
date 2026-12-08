@@ -18,6 +18,9 @@ import {parseOcct8OrthogonalProfileRequest, assessOcct8OrthogonalResponse,
   parseOcct8FlexibleLinearRequest, assessOcct8FlexibleLinearResponse}
   from './occt8-orthogonal-profile-v4.mjs';
 
+import {parseOcct8AnalyticProfileRequest, assessOcct8AnalyticProfileResponse}
+  from './occt8-analytic-profile-v7.mjs';
+
 const DEFAULT_SUPERVISOR = fileURLToPath(new URL('../../../native/run_plate.py', import.meta.url));
 const DEFAULT_OCCT8_SUPERVISOR = fileURLToPath(new URL('../../../native/occt8_bridge.py', import.meta.url));
 const MAX_REPLY_BYTES = 65536;
@@ -125,6 +128,16 @@ export async function runPinnedOcct8FlexibleLinear(requestInput, {
     part21StepAudit:false, crossVersionStepAudit:false});
 }
 
+export async function runPinnedOcct8AnalyticProfile(requestInput, {
+  workerExecutable, nativeSupervisor = DEFAULT_OCCT8_SUPERVISOR, ...options
+} = {}) {
+  if (typeof workerExecutable !== 'string' || !workerExecutable.trim())
+    throw new KernelContractError('pinned C++ workerExecutable path is required');
+  return runLocalPlate(requestInput, {...options, nativeSupervisor, backendKind:'occt8',
+    requestKind:'analytic-profile', workerExecutable:resolve(workerExecutable),
+    part21StepAudit:false, crossVersionStepAudit:false});
+}
+
 async function runLocalPlate(requestInput, {
   readCurrentRevision,
   pythonExecutable = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
@@ -138,7 +151,8 @@ async function runLocalPlate(requestInput, {
   part21StepAudit = true,
   crossVersionStepAudit = false,
 } = {}) {
-  const request = requestKind === 'cut-chain' ?
+  const request = requestKind === 'analytic-profile' ?
+    parseOcct8AnalyticProfileRequest(requestInput) : requestKind === 'cut-chain' ?
     parseOcct8CutRequest(requestInput) :
     requestKind === 'mixed-cut-chain' ?
       parseOcct8MixedCutRequest(requestInput) :
@@ -248,7 +262,8 @@ async function runLocalPlate(requestInput, {
       return unresolved(request, 'requires_reconciliation');
     let assessment;
     try {
-      assessment = (requestKind === 'cut-chain' ? assessOcct8CutResponse :
+      assessment = (requestKind === 'analytic-profile' ? assessOcct8AnalyticProfileResponse :
+        requestKind === 'cut-chain' ? assessOcct8CutResponse :
         requestKind === 'mixed-cut-chain' ? assessOcct8MixedCutResponse :
         requestKind === 'l-profile-chain' ? assessOcct8LProfileResponse :
         requestKind === 'orthogonal-profile-chain' ? assessOcct8OrthogonalResponse :

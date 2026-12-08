@@ -1,0 +1,101 @@
+{
+  "protocol": "intuit3d/kernel/analytic-profile-v7",
+  "requestId": "obround_mount",
+  "featureId": "obround_body",
+  "revision": 3,
+  "units": "mm",
+  "exportStep": true,
+  "profile": {
+    "profileId": "obround_profile",
+    "thickness": 8,
+    "boundary": [
+      {
+        "id": "bottom",
+        "kind": "line",
+        "start": {
+          "x": -20,
+          "y": -15
+        },
+        "end": {
+          "x": 20,
+          "y": -15
+        }
+      },
+      {
+        "id": "right_round",
+        "kind": "arc",
+        "start": {
+          "x": 20,
+          "y": -15
+        },
+        "end": {
+          "x": 20,
+          "y": 15
+        },
+        "center": {
+          "x": 20,
+          "y": 0
+        },
+        "radiusMm": 15,
+        "startAngleRad": -1.5707963267948966,
+        "sweepRad": 3.141592653589793
+      },
+      {
+        "id": "top",
+        "kind": "line",
+        "start": {
+          "x": 20,
+          "y": 15
+        },
+        "end": {
+          "x": -20,
+          "y": 15
+        }
+      },
+      {
+        "id": "left_round",
+        "kind": "arc",
+        "start": {
+          "x": -20,
+          "y": 15
+        },
+        "end": {
+          "x": -20,
+          "y": -15
+        },
+        "center": {
+          "x": -20,
+          "y": 0
+        },
+        "radiusMm": 15,
+        "startAngleRad": 1.5707963267948966,
+        "sweepRad": 3.141592653589793
+      }
+    ],
+    "holes": [
+      {
+        "id": "bore_left",
+        "x": -20,
+        "y": 0,
+        "radiusMm": 4
+      },
+      {
+        "id": "bore_right",
+        "x": 20,
+        "y": 0,
+        "radiusMm": 4
+      }
+    ]
+  },
+  "cuts": [
+    {
+      "featureId": "recess",
+      "kind": "rectangle",
+      "x": 0,
+      "y": 0,
+      "width": 18,
+      "depth": 10,
+      "cutDepthMm": 3
+    }
+  ]
+}

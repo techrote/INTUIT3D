@@ -556,11 +556,16 @@ void write_report(const Request& q,const Metrics& source,
   std::filesystem::rename(pending,output);
 }
 }
+#include "analytic_profile_v7.hxx"
+
 int main(int argc,char** argv) {
   try {
     if(argc!=4)throw std::runtime_error("expected: canonical.request response.json step.step");
     if(std::string(OCC_VERSION_COMPLETE)!="8.0.1")
       throw std::runtime_error("not compiled against OCCT 8.0.1");
+    { std::ifstream input(argv[1]); std::string magic; input>>magic;
+      if(magic=="INTUIT3D_OCCT8_ANALYTIC_PROFILE_V7")
+        return analytic_v7::execute(argv[1],argv[2],argv[3]); }
     auto q=read_request(argv[1]);
     auto shape=construct(q);
     auto src=inspect(shape);require_shape(q,src);

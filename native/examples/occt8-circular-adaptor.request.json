@@ -1,0 +1,58 @@
+{
+  "protocol": "intuit3d/kernel/analytic-profile-v7",
+  "requestId": "circular_adaptor",
+  "featureId": "adaptor_body",
+  "revision": 8,
+  "units": "mm",
+  "exportStep": true,
+  "profile": {
+    "profileId": "adaptor_profile",
+    "thickness": 12,
+    "boundary": [
+      {
+        "id": "outer_circle",
+        "kind": "circle",
+        "center": {
+          "x": 10,
+          "y": -5
+        },
+        "radiusMm": 30
+      }
+    ],
+    "holes": [
+      {
+        "id": "shaft_bore",
+        "x": 10,
+        "y": -5,
+        "radiusMm": 8
+      }
+    ]
+  },
+  "cuts": [
+    {
+      "featureId": "bolt_one",
+      "kind": "circle",
+      "x": 30,
+      "y": -5,
+      "radius": 3,
+      "cutDepthMm": 12
+    },
+    {
+      "featureId": "bolt_two",
+      "kind": "circle",
+      "x": -10,
+      "y": -5,
+      "radius": 3,
+      "cutDepthMm": 12
+    },
+    {
+      "featureId": "key_pocket",
+      "kind": "rectangle",
+      "x": 10,
+      "y": 15,
+      "width": 10,
+      "depth": 6,
+      "cutDepthMm": 4
+    }
+  ]
+}

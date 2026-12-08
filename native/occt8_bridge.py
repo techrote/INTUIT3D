@@ -31,12 +31,17 @@ from occt8_cut_contract import (SCHEMA as CUT_SCHEMA, MIXED_SCHEMA,
                                 validate_cut_request, validate_mixed_cut_request,
                                 validate_cut_result)
 
+from occt8_analytic_contract import (SCHEMA as ANALYTIC_SCHEMA, canonical_analytic_request,
+                                     validate_analytic_request, validate_analytic_result)
+
 BACKEND = "OCCT-cxx-8.0.1"
 VERSION = "8.0.1"
 MAX_RESPONSE_BYTES = 128 * 1024
 MAX_STEP_BYTES = 32 * 1024 * 1024
 
 def canonical_request(request: dict) -> str:
+    if request["protocol"] == ANALYTIC_SCHEMA:
+        return canonical_analytic_request(request)
     if request["protocol"] == FLEX_SCHEMA:
         return canonical_flexible_linear_request(request)
     if request["protocol"] == LINEAR_SCHEMA:
@@ -129,14 +134,15 @@ def execute(request_input: object, *, worker: Path, step_output: Path | None = N
             timeout: float = 30.0, cross_version_audit: bool = False,
             part21_audit: bool = False) -> dict:
     schema = request_input.get("protocol") if isinstance(request_input, dict) else None
-    request = (validate_flexible_linear_request(request_input) if schema == FLEX_SCHEMA else
+    request = (validate_analytic_request(request_input) if schema == ANALYTIC_SCHEMA else
+               validate_flexible_linear_request(request_input) if schema == FLEX_SCHEMA else
                validate_linear_request(request_input) if schema == LINEAR_SCHEMA else
                validate_orthogonal_request(request_input) if schema == ORTHOGONAL_SCHEMA else
                validate_profile_request(request_input) if schema == PROFILE_SCHEMA else
                validate_cut_request(request_input) if schema == CUT_SCHEMA else
                validate_mixed_cut_request(request_input) if schema == MIXED_SCHEMA else
                validate_request(request_input))
-    if request["protocol"] in (CUT_SCHEMA, MIXED_SCHEMA, PROFILE_SCHEMA, ORTHOGONAL_SCHEMA, LINEAR_SCHEMA, FLEX_SCHEMA) and (cross_version_audit or part21_audit):
+    if request["protocol"] in (CUT_SCHEMA, MIXED_SCHEMA, PROFILE_SCHEMA, ORTHOGONAL_SCHEMA, LINEAR_SCHEMA, FLEX_SCHEMA, ANALYTIC_SCHEMA) and (cross_version_audit or part21_audit):
         raise ValueError("plate-subset STEP readers do not support cut-chain STEP")
     # Normalize relative output paths before changing the subprocess cwd.
     if step_output is not None:
@@ -174,7 +180,9 @@ def execute(request_input: object, *, worker: Path, step_output: Path | None = N
             if not report.is_file() or report.stat().st_size > MAX_RESPONSE_BYTES:
                 raise ValueError("absent or oversized worker report")
             response = json.loads(report.read_text(encoding="utf-8"))
-            if request["protocol"] == FLEX_SCHEMA:
+            if request["protocol"] == ANALYTIC_SCHEMA:
+                validate_analytic_result(request, response)
+            elif request["protocol"] == FLEX_SCHEMA:
                 validate_flexible_linear_result(request, response)
             elif request["protocol"] == LINEAR_SCHEMA:
                 validate_linear_result(request, response)
