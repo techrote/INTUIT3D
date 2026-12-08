@@ -207,7 +207,7 @@ def expected_analytic_metrics(q):
 
 def validate_analytic_result(q,r):
     fields(r,('protocol','requestId','featureId','revision','backend','occtVersion','status','units','source','stepReadback','stepWritten'),'response')
-    require(all(r[k]==q[k] for k in ('protocol','requestId','featureId','revision','units')) and r['backend']=='OCCT-cxx-8.0.1' and r['occtVersion']=='8.0.1' and r['status']=='validated_exact' and r['stepWritten']==q['exportStep'],'source/version fence')
+    require(all(r[k]==q[k] for k in ('protocol','requestId','featureId','revision','units')) and r['backend']=='OCCT-cxx-8.0.1' and r['occtVersion']=='8.0.1' and r['status']=='validated_exact' and type(r['revision']) is int and type(r['stepWritten']) is bool and r['stepWritten']==q['exportStep'],'source/version fence')
     e=expected_analytic_metrics(q)
     for label in ('source','stepReadback') if q['exportStep'] else ('source',):
         m=fields(r[label],('valid','solidCount','shellCount','faceCount','volumeMm3','surfaceAreaMm2','boundsMm','cylindricalWalls'),label)
@@ -215,7 +215,7 @@ def validate_analytic_result(q,r):
         fields(m['boundsMm'],e['boundsMm'],label+' bounds');require(all(near(m['boundsMm'][k],v) for k,v in e['boundsMm'].items()),label+' displaced bounds')
         require(isinstance(m['cylindricalWalls'],list) and len(m['cylindricalWalls'])==len(e['cylindricalWalls']),label+' cylinder count')
         for a,b in zip(m['cylindricalWalls'],e['cylindricalWalls']):
-            fields(a,('x','y','radius','axisZ'),'cylinder');require(all(near(a[k],b[k]) for k in ('x','y','radius')) and near(abs(a['axisZ']),1),label+' displaced cylinder')
+            fields(a,('x','y','radius','axisZ'),'cylinder');require(all(near(a[k],b[k]) for k in ('x','y','radius')) and type(a['axisZ']) in (int,float) and near(abs(a['axisZ']),1),label+' displaced cylinder')
     require(q['exportStep'] or r['stepReadback'] is None,'unrequested STEP')
     return r
 

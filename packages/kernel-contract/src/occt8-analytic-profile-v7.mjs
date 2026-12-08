@@ -145,7 +145,7 @@ function metrics(m,e,label){
  if(m.valid!==true||m.solidCount!==e.solidCount||m.shellCount!==e.shellCount||m.faceCount!==e.faceCount||!near(m.volumeMm3,e.volumeMm3)||!near(m.surfaceAreaMm2,e.surfaceAreaMm2))fail(label+' topology or mass disagreement');
  fields(m.boundsMm,['xmin','xmax','ymin','ymax','zmin','zmax'],label+' bounds');for(const k of Object.keys(e.boundsMm))if(!near(m.boundsMm[k],e.boundsMm[k]))fail(label+' displaced boundary');
  if(!Array.isArray(m.cylindricalWalls)||m.cylindricalWalls.length!==e.cylindricalWalls.length)fail(label+' cylinder count');
- for(let i=0;i<e.cylindricalWalls.length;i++){const a=fields(m.cylindricalWalls[i],['x','y','radius','axisZ'],'cylinder'),b=e.cylindricalWalls[i];for(const k of ['x','y','radius'])if(!near(a[k],b[k]))fail(label+' displaced cylinder');if(!near(Math.abs(a.axisZ),1))fail(label+' cylinder axis');}
+ for(let i=0;i<e.cylindricalWalls.length;i++){const a=fields(m.cylindricalWalls[i],['x','y','radius','axisZ'],'cylinder'),b=e.cylindricalWalls[i];for(const k of ['x','y','radius'])if(!near(a[k],b[k]))fail(label+' displaced cylinder');if(typeof a.axisZ!=='number'||!near(Math.abs(a.axisZ),1))fail(label+' cylinder axis');}
 }
 export function assessOcct8AnalyticProfileResponse(input,raw,{currentRevision}={}){
  const q=parseOcct8AnalyticProfileRequest(input);if(!Number.isSafeInteger(currentRevision)||currentRevision<0)fail('current revision required');

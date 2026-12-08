@@ -58,6 +58,11 @@ class AnalyticContract(unittest.TestCase):
         for path in [('source','volumeMm3'),('source','solidCount'),('source','faceCount')]:
             wrong=copy.deepcopy(report);wrong[path[0]][path[1]]+=1
             with self.assertRaises(ValueError):validate_analytic_result(q,wrong)
+        for axis in ('1', True):
+            wrong=copy.deepcopy(report);wrong['source']['cylindricalWalls'][0]['axisZ']=axis
+            with self.assertRaises(ValueError):validate_analytic_result(q,wrong)
+        wrong=copy.deepcopy(report);wrong['stepWritten']=0
+        with self.assertRaises(ValueError):validate_analytic_result(q,wrong)
         wrong=copy.deepcopy(report);wrong['featureId']='other_body'
         with self.assertRaises(ValueError):validate_analytic_result(q,wrong)
 
@@ -90,10 +95,15 @@ class PinnedAnalyticPhysical(unittest.TestCase):
         worker=Path(os.environ['INTUIT3D_OCCT8_WORKER'])
         with tempfile.TemporaryDirectory(prefix='intuit3d-v7-negative-') as folder:
             folder=Path(folder)
-            q=request();q['profile']['holes'][0]['x']=90
-            # Bypass Python admission to exercise independent C++ geometry gates.
-            (folder/'bad.txt').write_text(canonical_analytic_request(q))
-            run=subprocess.run([str(worker),str(folder/'bad.txt'),str(folder/'bad.json'),str(folder/'bad.step')],capture_output=True,timeout=30)
-            self.assertNotEqual(run.returncode,0);self.assertFalse((folder/'bad.step').exists())
+            outside=request();outside['profile']['holes'][0]['x']=90
+            crossed=request();crossed['profile']['holes']=[];crossed['cuts']=[]
+            vertices=[(-20,-20),(20,20),(-20,20),(20,-20),(30,-20),(30,30),(-30,30),(-30,-20)]
+            crossed['profile']['boundary']=[{'id':'edge'+str(i),'kind':'line','start':{'x':p[0],'y':p[1]},'end':{'x':vertices[(i+1)%len(vertices)][0],'y':vertices[(i+1)%len(vertices)][1]}} for i,p in enumerate(vertices)]
+            for index,q in enumerate((outside,crossed)):
+                # Bypass Python admission to exercise independent C++ geometry gates.
+                wire=folder/('bad'+str(index)+'.txt');report=folder/('bad'+str(index)+'.json');step=folder/('bad'+str(index)+'.step')
+                wire.write_text(canonical_analytic_request(q))
+                run=subprocess.run([str(worker),str(wire),str(report),str(step)],capture_output=True,timeout=30)
+                self.assertNotEqual(run.returncode,0);self.assertFalse(step.exists())
 
 if __name__=='__main__':unittest.main()
