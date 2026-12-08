@@ -16,7 +16,7 @@ const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'u
 const sourceDirty=execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8'}).trim();
 const report={format:'intuit3d.native-analytic-qualification',version:1,status:'RUNNING',sourceCommit,sourceDirty,platform:process.platform,node:process.version,workerSha256:digest(await readFile(worker)),authority:'native-contract-fixtures-not-workbench-authoring',independentInteroperability:false,cases:[],resilience:[],timings:{}};
 report.sourceFiles=Object.fromEntries(await Promise.all(['native/occt8/plate_worker.cpp','native/occt8/analytic_profile_v7.hxx','native/occt8/CMakeLists.txt','native/occt8_bridge.py','native/occt8_analytic_contract.py'].map(async path=>[path,digest(await readFile(join(root,path)))])));
-const names=['occt8-circular-adaptor','occt8-obround-mount','occt8-stepped-support-voids'];
+const names=['occt8-circular-adaptor','occt8-obround-mount','occt8-stepped-support-voids','occt8-stepped-bearing-collar'];
 for(const name of names){
  const base=JSON.parse(await readFile(join(root,'native/examples',name+'.request.json'),'utf8'));
  for(const stage of ['initial','retrospective-depth']){

@@ -16,3 +16,9 @@ export function obroundRequest({exportStep=false}={}){return {
 export function polygonRequest({exportStep=false}={}){const p=[[-40,-30],[40,-30],[40,0],[10,0],[10,30],[-40,30]];return {
  protocol:'intuit3d/kernel/analytic-profile-v7',requestId:'stepped_support',featureId:'support_body',revision:2,units:'mm',exportStep,
  profile:{profileId:'support_profile',thickness:10,boundary:p.map(([x,y],i)=>({id:'edge'+i,kind:'line',start:{x,y},end:{x:p[(i+1)%p.length][0],y:p[(i+1)%p.length][1]}})),holes:[{id:'mount_one',x:-25,y:15,radiusMm:4},{id:'mount_two',x:25,y:-15,radiusMm:4}]},cuts:[{featureId:'blind_round',kind:'circle',x:-15,y:-10,radius:6,cutDepthMm:5}]};}
+export function counterboreRequest({exportStep=false}={}){return {
+ protocol:'intuit3d/kernel/analytic-profile-v7',requestId:'stepped_bearing_collar',featureId:'collar_body',revision:4,units:'mm',exportStep,
+ profile:{profileId:'collar_profile',thickness:16,boundary:[{id:'outer_circle',kind:'circle',center:{x:0,y:0},radiusMm:30}],holes:[{id:'shaft_void',x:0,y:0,radiusMm:8}]},cuts:[
+ {featureId:'bearing_seat',kind:'circle',x:0,y:0,radius:18,cutDepthMm:6},
+ {featureId:'mounting_bore',kind:'circle',x:24,y:0,radius:2.5,cutDepthMm:16}
+ ]};}

@@ -103,6 +103,12 @@ function separate(a,b){
  if(a.kind==='rectangle'&&b.kind==='rectangle')return Math.abs(a.x-b.x)>(a.width+b.width)/2+EPS||Math.abs(a.y-b.y)>(a.depth+b.depth)/2+EPS;
  const c=a.kind==='circle'?a:b,r=a.kind==='circle'?b:a;return Math.hypot(Math.max(0,Math.abs(c.x-r.x)-r.width/2),Math.max(0,Math.abs(c.y-r.y)-r.depth/2))>c.radius+EPS;
 }
+// A blind circle may enlarge exactly one existing concentric circular void.
+// Equality is semantic exact equality, not a fuzzy centre correspondence.
+function enclosedProfileVoid(profile,cut){
+ if(cut.kind!=='circle'||profile.thickness-cut.cutDepthMm<EPS)return null;
+ return profile.holes.find(h=>h.x===cut.x&&h.y===cut.y&&cut.radius>h.radiusMm+EPS)??null;
+}
 function contained(g,c){
  if(!inside(g.curves,{x:c.x,y:c.y}))return false;
  if(c.kind==='circle')return g.curves.every(e=>pointCurveDistance({x:c.x,y:c.y},e)>c.radius+EPS);
@@ -119,13 +125,14 @@ export function parseOcct8AnalyticProfileRequest(value){
  if(!Array.isArray(p.holes)||p.holes.length>64||!Array.isArray(q.cuts)||q.cuts.length>16)fail('hole or cut budget');
  const all=[];const holes=p.holes.map(h=>{
   fields(h,['id','x','y','radiusMm'],'hole');ident(h.id,'hole');if(ids.has(h.id))fail('duplicate semantic ID');ids.add(h.id);num(h.x,'hole x');num(h.y,'hole y');num(h.radiusMm,'hole radius',true);
-  const c={kind:'circle',x:h.x,y:h.y,radius:h.radiusMm};if(!contained(g,c)||all.some(a=>!separate(a,c)))fail('hole outside, intersecting or touching profile');all.push(c);return {...h};
+  const c={kind:'circle',x:h.x,y:h.y,radius:h.radiusMm,voidId:h.id};if(!contained(g,c)||all.some(a=>!separate(a,c)))fail('hole outside, intersecting or touching profile');all.push(c);return {...h};
  });
  const cuts=q.cuts.map(c=>{
   fields(c,c?.kind==='circle'?['featureId','kind','x','y','radius','cutDepthMm']:['featureId','kind','x','y','width','depth','cutDepthMm'],'cut');
   ident(c.featureId,'cut');if(ids.has(c.featureId))fail('duplicate semantic ID');ids.add(c.featureId);if(!['circle','rectangle'].includes(c.kind))fail('cut kind');num(c.x,'cut x');num(c.y,'cut y');num(c.cutDepthMm,'cut depth',true);if(c.cutDepthMm>p.thickness)fail('cut depth exceeds stock');
   if(c.kind==='circle')num(c.radius,'cut radius',true);else{num(c.width,'cut width',true);num(c.depth,'cut height',true);}
-  if(!contained(g,c)||all.some(a=>!separate(a,c)))fail('cut outside material, touching or overlapping');all.push(c);return {...c};
+  const enclosed=enclosedProfileVoid(p,c);
+  if(!contained(g,c)||all.some(a=>!(enclosed&&a.voidId===enclosed.id)&&!separate(a,c)))fail('cut outside material, touching or overlapping');all.push(c);return {...c};
  });
  if(!(g.area-holes.reduce((s,h)=>s+Math.PI*h.radiusMm*h.radiusMm,0)>EPS))fail('nonpositive material area');
  return {...q,profile:{...p,boundary:g.curves,holes},cuts};
@@ -136,7 +143,7 @@ export function expectedOcct8AnalyticProfileMetrics(input){
  let volumeMm3=area*t,surfaceAreaMm2=2*area+perimeter*t,faceCount=g.curves.length+2+q.profile.holes.length;
  const cylindricalWalls=g.curves.filter(c=>c.kind!=='line').map(c=>({x:c.center.x,y:c.center.y,radius:c.radiusMm}));
  for(const h of q.profile.holes)cylindricalWalls.push({x:h.x,y:h.y,radius:h.radiusMm});
- for(const c of q.cuts){const a=c.kind==='circle'?Math.PI*c.radius*c.radius:c.width*c.depth,p=c.kind==='circle'?TAU*c.radius:2*(c.width+c.depth);volumeMm3-=a*c.cutDepthMm;surfaceAreaMm2+=p*c.cutDepthMm;if(c.cutDepthMm===t)surfaceAreaMm2-=2*a;faceCount+=(c.kind==='circle'?1:4)+(c.cutDepthMm===t?0:1);if(c.kind==='circle')cylindricalWalls.push({x:c.x,y:c.y,radius:c.radius});}
+ for(const c of q.cuts){const hole=enclosedProfileVoid(q.profile,c),inner=hole?hole.radiusMm:0;const a=c.kind==='circle'?Math.PI*(c.radius*c.radius-inner*inner):c.width*c.depth,p=c.kind==='circle'?TAU*(c.radius-inner):2*(c.width+c.depth);volumeMm3-=a*c.cutDepthMm;surfaceAreaMm2+=p*c.cutDepthMm;if(c.cutDepthMm===t)surfaceAreaMm2-=2*a;faceCount+=(c.kind==='circle'?1:4)+(c.cutDepthMm===t?0:1);if(c.kind==='circle')cylindricalWalls.push({x:c.x,y:c.y,radius:c.radius});}
  cylindricalWalls.sort((a,b)=>a.x-b.x||a.y-b.y||a.radius-b.radius);
  return {volumeMm3,surfaceAreaMm2,solidCount:1,shellCount:1,faceCount,boundsMm:{...g.boundsMm,zmin:0,zmax:t},cylindricalWalls};
 }

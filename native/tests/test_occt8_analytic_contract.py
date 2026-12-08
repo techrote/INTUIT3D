@@ -15,7 +15,7 @@ sys.path.insert(0,str(ROOT/'native'))
 from occt8_analytic_contract import validate_analytic_request,expected_analytic_metrics,canonical_analytic_request,validate_analytic_result
 from occt8_bridge import execute
 
-NAMES=('occt8-circular-adaptor','occt8-obround-mount','occt8-stepped-support-voids')
+NAMES=('occt8-circular-adaptor','occt8-obround-mount','occt8-stepped-support-voids','occt8-stepped-bearing-collar')
 def request(name=NAMES[0],export=True):
     q=json.loads((ROOT/'native'/'examples'/(name+'.request.json')).read_text())
     q['exportStep']=export
@@ -48,6 +48,17 @@ class AnalyticContract(unittest.TestCase):
             with self.assertRaises(ValueError):validate_analytic_request(q)
         q=request(NAMES[1]);q['profile']['boundary'][1]['radiusMm']=16
         with self.assertRaises(ValueError):validate_analytic_request(q)
+
+    def test_concentric_counterbore_and_boundary_refusals(self):
+        q=request(NAMES[3]);validate_analytic_request(q);m=expected_analytic_metrics(q)
+        volume=math.pi*(30**2-8**2)*16-math.pi*(18**2-8**2)*6-math.pi*2.5**2*16
+        area=2*math.pi*(30**2-8**2)+2*math.pi*(30+8)*16+2*math.pi*(18-8)*6+2*math.pi*2.5*16-2*math.pi*2.5**2
+        self.assertAlmostEqual(m['volumeMm3'],volume,places=7);self.assertAlmostEqual(m['surfaceAreaMm2'],area,places=7)
+        for patch in ({'x':1e-12},{'x':.001},{'x':12},{'cutDepthMm':16},{'cutDepthMm':16-.5e-6},{'radius':8},{'radius':7},{'radius':8+.5e-6},{'radius':30}):
+            bad=copy.deepcopy(q);bad['cuts'][0].update(patch)
+            with self.assertRaises(ValueError):validate_analytic_request(bad)
+        bad=copy.deepcopy(q);bad['profile']['holes'].append({'id':'other_void','x':13,'y':0,'radiusMm':2})
+        with self.assertRaises(ValueError):validate_analytic_request(bad)
 
     def test_report_wrong_shape_and_identity(self):
         q=request(export=False);e=expected_analytic_metrics(q);e['valid']=True
@@ -89,7 +100,7 @@ class PinnedAnalyticPhysical(unittest.TestCase):
                     self.assertEqual(digest,result['stepSha256']);self.assertIn(b'ISO-10303-21;',data)
                     self.assertAlmostEqual(result['source']['volumeMm3'],expected_analytic_metrics(q)['volumeMm3'],places=6)
                     digests.append(digest)
-            self.assertEqual(len(set(digests)),6)
+            self.assertEqual(len(set(digests)),2*len(NAMES))
 
     def test_raw_native_gate_rejects_self_intersection_and_outside_void(self):
         worker=Path(os.environ['INTUIT3D_OCCT8_WORKER'])
@@ -99,7 +110,9 @@ class PinnedAnalyticPhysical(unittest.TestCase):
             crossed=request();crossed['profile']['holes']=[];crossed['cuts']=[]
             vertices=[(-20,-20),(20,20),(-20,20),(20,-20),(30,-20),(30,30),(-30,30),(-30,-20)]
             crossed['profile']['boundary']=[{'id':'edge'+str(i),'kind':'line','start':{'x':p[0],'y':p[1]},'end':{'x':vertices[(i+1)%len(vertices)][0],'y':vertices[(i+1)%len(vertices)][1]}} for i,p in enumerate(vertices)]
-            for index,q in enumerate((outside,crossed)):
+            offset=request(NAMES[3]);offset['cuts'][0]['x']=1e-12
+            through=request(NAMES[3]);through['cuts'][0]['cutDepthMm']=through['profile']['thickness']
+            for index,q in enumerate((outside,crossed,offset,through)):
                 # Bypass Python admission to exercise independent C++ geometry gates.
                 wire=folder/('bad'+str(index)+'.txt');report=folder/('bad'+str(index)+'.json');step=folder/('bad'+str(index)+'.step')
                 wire.write_text(canonical_analytic_request(q))

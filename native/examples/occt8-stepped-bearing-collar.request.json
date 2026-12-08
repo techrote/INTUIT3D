@@ -1,0 +1,49 @@
+{
+  "protocol": "intuit3d/kernel/analytic-profile-v7",
+  "requestId": "stepped_bearing_collar",
+  "featureId": "collar_body",
+  "revision": 4,
+  "units": "mm",
+  "exportStep": true,
+  "profile": {
+    "profileId": "collar_profile",
+    "thickness": 16,
+    "boundary": [
+      {
+        "id": "outer_circle",
+        "kind": "circle",
+        "center": {
+          "x": 0,
+          "y": 0
+        },
+        "radiusMm": 30
+      }
+    ],
+    "holes": [
+      {
+        "id": "shaft_void",
+        "x": 0,
+        "y": 0,
+        "radiusMm": 8
+      }
+    ]
+  },
+  "cuts": [
+    {
+      "featureId": "bearing_seat",
+      "kind": "circle",
+      "x": 0,
+      "y": 0,
+      "radius": 18,
+      "cutDepthMm": 6
+    },
+    {
+      "featureId": "mounting_bore",
+      "kind": "circle",
+      "x": 24,
+      "y": 0,
+      "radius": 2.5,
+      "cutDepthMm": 16
+    }
+  ]
+}

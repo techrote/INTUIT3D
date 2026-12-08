@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseOcct8AnalyticProfileRequest as parse,expectedOcct8AnalyticProfileMetrics as expected,assessOcct8AnalyticProfileResponse as assess} from '../src/occt8-analytic-profile-v7.mjs';
-import {circleRequest,obroundRequest,polygonRequest} from './analytic-profile-fixtures.mjs';
+import {circleRequest,obroundRequest,polygonRequest,counterboreRequest} from './analytic-profile-fixtures.mjs';
 const copy=structuredClone;
 function physical(e){return {valid:true,...copy(e),cylindricalWalls:e.cylindricalWalls.map(c=>({...c,axisZ:1}))};}
 function receipt(q){return {protocol:q.protocol,requestId:q.requestId,featureId:q.featureId,revision:q.revision,backend:'OCCT-cxx-8.0.1',occtVersion:'8.0.1',status:'validated_exact',units:'mm',source:physical(expected(q)),stepReadback:null,stepWritten:false};}
@@ -25,3 +25,18 @@ for(const [name,mutate] of [
  ['volume',r=>r.source.volumeMm3+=1],['area',r=>r.source.surfaceAreaMm2+=1],['body count',r=>r.source.solidCount=2],['shell count',r=>r.source.shellCount=2],['face count',r=>r.source.faceCount++],['bounds',r=>r.source.boundsMm.xmin-=1],['cylinder location',r=>r.source.cylindricalWalls[0].x+=1],['cylinder count',r=>r.source.cylindricalWalls.pop()],['backend',r=>r.backend='OCP'],['revision identity',r=>r.revision++],['wrong target',r=>r.featureId='other_body']
 ])test('reject forged receipt '+name,()=>{const q=circleRequest(),r=receipt(q);mutate(r);assert.throws(()=>assess(q,r,{currentRevision:q.revision}));});
 test('stale revision and original STEP identity are fenced',()=>{const q=circleRequest(),r=receipt(q);assert.equal(assess(q,r,{currentRevision:q.revision+1}).code,'stale_revision');q.exportStep=true;r.stepWritten=true;r.stepReadback=copy(r.source);r.stepPath='/tmp/evidence.step';r.stepSha256='a'.repeat(64);r.stepVerification='occt-8.0.1-same-engine';assert.equal(assess(q,r,{currentRevision:q.revision}).step,'same_engine_readback_reported');r.stepReadback.volumeMm3++;assert.throws(()=>assess(q,r,{currentRevision:q.revision}));});
+
+test('concentric blind counterbore removes annular material and retains the shaft wall',()=>{
+ const q=counterboreRequest(),m=expected(q);assert.deepEqual(parse(q),q);
+ const stock=Math.PI*(30**2-8**2)*16,removed=Math.PI*(18**2-8**2)*6+Math.PI*2.5**2*16;
+ assert.ok(Math.abs(m.volumeMm3-(stock-removed))<1e-8);
+ const area=2*Math.PI*(30**2-8**2)+2*Math.PI*(30+8)*16+2*Math.PI*(18-8)*6+2*Math.PI*2.5*16-2*Math.PI*2.5**2;
+ assert.ok(Math.abs(m.surfaceAreaMm2-area)<1e-8);assert.equal(m.faceCount,7);assert.equal(m.cylindricalWalls.length,4);
+});
+for(const [name,change] of [
+ ['offset centre',q=>q.cuts[0].x=0.000001],['microscopic offset',q=>q.cuts[0].x=1e-12],['through extent',q=>q.cuts[0].cutDepthMm=16],
+ ['zero remaining floor',q=>q.cuts[0].cutDepthMm=16-0.5e-6],['equal bore radius',q=>q.cuts[0].radius=8],['undersize cutter',q=>q.cuts[0].radius=7],
+ ['contact bore radius',q=>q.cuts[0].radius=8+0.5e-6],['partial overlap',q=>q.cuts[0].x=12],['outside stock',q=>q.cuts[0].radius=30],
+ ['overlapping second counterbore',q=>q.cuts.push({...q.cuts[0],featureId:'overlap'})],
+ ['encloses another void',q=>q.profile.holes.push({id:'other_void',x:13,y:0,radiusMm:2})]
+])test('counterbore refuses '+name,()=>{const q=counterboreRequest();change(q);assert.throws(()=>parse(q));});
