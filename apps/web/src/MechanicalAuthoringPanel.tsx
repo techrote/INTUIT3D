@@ -15,8 +15,8 @@ interface BodyEditor {source:ModelSession;bodyId:string;signature:string;shape:M
 interface CutEditor {source:ModelSession;bodyId:string;cutFeatureId:string;signature:string;
   shape:MechanicalShapeDraft;mode:'blind'|'through_all';depthMm:string}
 
-export function MechanicalAuthoringPanel({history,bodies,selectedBodyId,disabled,onSelect,onCommit,onMessage}:{
-  history:ModelSession;bodies:readonly MechanicalBodyInspection[];selectedBodyId:string;disabled:boolean;
+export function MechanicalAuthoringPanel({history,bodies,selectedBodyId,nativeReady,disabled,onSelect,onCommit,onMessage}:{
+  history:ModelSession;bodies:readonly MechanicalBodyInspection[];selectedBodyId:string;nativeReady:boolean;disabled:boolean;
   onSelect:(bodyId:string)=>void;onCommit:(next:ModelSession,source:ModelSession)=>boolean;onMessage:(message:string)=>void;
 }){
   const [name,setName]=useState('Shaft collar');
@@ -176,7 +176,7 @@ export function MechanicalAuthoringPanel({history,bodies,selectedBodyId,disabled
         <summary>Existing holes and pockets · {selected.cuts.length}</summary>
         <div className="mechanical-cut-list">{selected.cuts.map(item=><button key={item.cutFeatureId} type="button"
           data-testid={'mechanical-cut-select-'+item.cutFeatureId} disabled={disabled||!item.shape||!item.sketchSignature}
-          onClick={()=>loadCut(item)}>{item.cutFeatureId}<small>{item.extent.kind==='through_all'?'Through all':item.extent.depthMm+' mm blind'} · {item.status}</small></button>)}</div>
+          onClick={()=>loadCut(item)}>{item.cutFeatureId}<small>{item.extent.kind==='through_all'?'Through all':item.extent.depthMm+' mm blind'} · {nativeReady&&item.status==='blocked_dependency'?'pending native chain':item.status}</small></button>)}</div>
         {cutEditor&&<>
           <p className="mechanical-help">Editing {cutEditor.cutFeatureId}</p>
           {cutStale&&<p className="mechanical-error" role="alert">Model changed. Select the cut again to load the current source.</p>}

@@ -1616,7 +1616,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
         <div className="inspector-feature"><small>SELECTED SEMANTIC FEATURE</small><strong>{selected}</strong>
           <span>{report.features.find(f=>f.featureId===selected)?.status ?? 'Missing'}</span></div>
         {mechanicalOpen&&<MechanicalAuthoringPanel history={history} bodies={mechanicalBodies}
-          selectedBodyId={mechanicalBodyId} disabled={!!pendingImport||!!loadingFile}
+          selectedBodyId={mechanicalBodyId} nativeReady={mechanicalPreflight?.kind==='ready_for_native'} disabled={!!pendingImport||!!loadingFile}
           onSelect={selectMechanicalBody} onCommit={(next,source)=>{
             if(liveHistory.current!==source)return false;acceptHistory(next);return true;
           }} onMessage={setMessage}/>}
@@ -2117,7 +2117,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           <p className="microcopy" data-testid="runtime-native-provider-state" role="status">
             <strong>{nativeIndicator.label}</strong> · {nativeIndicator.detail}
           </p>
-          <p className="microcopy">Start the separate trusted local provider using <code>node apps/web/scripts/local-native-host.mjs</code>. Copy its one-session loopback URL and pairing token from your terminal. No cloud connection; neither value is saved with the model.</p>
+          <p className="microcopy" data-testid="runtime-native-startup-help">Windows pinned native evaluator: extract the complete package, double-click <strong>Start INTUIT3D.cmd</strong>, and keep its console open. In a source checkout, use <code>node tooling/local-pinned-host.mjs</code> with the verified worker identity configured. Copy the launcher’s local provider URL and one-session pairing token below. Pairing stays on this device; neither value is saved in the model.</p>
           <label className="runtime-native-field">
             <span>Local provider URL</span>
             <input type="url" data-testid="runtime-native-url" aria-label="Local native provider URL"

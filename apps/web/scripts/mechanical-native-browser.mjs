@@ -16,8 +16,8 @@ const origin=process.env.INTUIT3D_MECHANICAL_ORIGIN||'http://127.0.0.1:4178';
 const hostScript=resolve(process.env.INTUIT3D_NATIVE_HOST_SCRIPT||join(root,'tooling/local-pinned-host.mjs'));
 const expected=process.env.INTUIT3D_OCCT8_WORKER_SHA256;
 const record={format:'intuit3d.mechanical-native-browser-launch/v1',status:'FAILED',
-  source:process.env.GITHUB_SHA||spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).stdout.trim()||null,
-  sourceDirty:spawnSync('git',['diff','--quiet'],{cwd:root}).status!==0,expectedWorkerSha256:expected??null,
+  source:process.env.INTUIT3D_SOURCE_COMMIT||process.env.GITHUB_SHA||spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).stdout?.trim()||null,
+  sourceDirty:(()=>{const result=spawnSync('git',['diff','--quiet'],{cwd:root});return result.status===0?false:result.status===1?true:null;})(),expectedWorkerSha256:expected??null,
   pairingTokenPersisted:false,ownerHardwareQualified:false};
 let host,browser,token='';
 const safeError=error=>String(error instanceof Error?error.message:error)
@@ -25,7 +25,8 @@ const safeError=error=>String(error instanceof Error?error.message:error)
   .split(token||'\0').join(token?'[redacted]':'\0');
 async function stop(child){
   if(!child||child.exitCode!==null||child.signalCode!==null)return;
-  child.kill('SIGTERM');
+  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true,timeout:5000});
+  else child.kill('SIGTERM');
   for(let i=0;i<30&&child.exitCode===null&&child.signalCode===null;i++)await pause(100);
   if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
 }
