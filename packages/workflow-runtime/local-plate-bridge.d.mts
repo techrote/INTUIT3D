@@ -20,6 +20,8 @@ export declare function startLocalPlateBridge(
     port?:number;
     /** Real experimental provider deadline in milliseconds. */
     timeoutMs?:number;
+    analyticProfileContract?:import('./analytic-body.mjs').AnalyticProfileContract;
+    runPinnedOcct8AnalyticProfile?:Parameters<typeof import('./analytic-body.mjs').createAnalyticBodyWorkflow>[0]['runPinnedOcct8AnalyticProfile'];
   }>
 ):Promise<LocalPlateBridge>;
 
@@ -28,9 +30,10 @@ export declare function startLocalPlateBridge(
  */
 export declare function startLocalPinnedOcct8Bridge(
   options:Omit<Parameters<typeof startLocalPlateBridge>[0],
-    'runExperimentalPlate'|'providerKind'> & Readonly<{
+    'runExperimentalPlate'|'providerKind'|'runPinnedOcct8AnalyticProfile'> & Readonly<{
       workerExecutable:string;
       runPinnedOcct8Plate:typeof import('@intuit3d/kernel-contract/local-occt8-provider').runPinnedOcct8Plate;
+      runPinnedOcct8AnalyticProfile?:typeof import('@intuit3d/kernel-contract/local-occt8-analytic-profile-provider').runPinnedOcct8AnalyticProfile;
       pythonExecutable?:string;
       crossVersionStepAudit?:boolean;
     }>

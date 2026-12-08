@@ -35,6 +35,10 @@
     "./mechanical-authoring/v1": {
       "types": "./mechanical-authoring.d.mts",
       "default": "./mechanical-authoring.mjs"
+    },
+    "./analytic-body/v1": {
+      "types": "./analytic-body.d.mts",
+      "default": "./analytic-body.mjs"
     }
   },
   "types": "./index.d.mts",
