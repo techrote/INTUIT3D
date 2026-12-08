@@ -1,6 +1,7 @@
 /** Revision-fenced semantic body → pinned analytic-profile-v7 adapter. Browser safe. */
 import {featuresOf,planProject} from '@intuit3d/model';
 import {inspectBodyCutChain} from '@intuit3d/model/body-cut-chain';
+import * as pinnedAnalyticProfileContract from '@intuit3d/kernel-contract/occt8-analytic-profile-v7';
 
 export const ANALYTIC_BODY_WORKFLOW_FORMAT='intuit3d.workflow-analytic-body';
 export const ANALYTIC_BODY_WORKFLOW_VERSION=1;
@@ -84,6 +85,15 @@ export function requestFromRuntimeAnalyticBody(history,targetBodyId,{runtime,req
     featureId:targetBodyId,revision:report.revision,units:'mm',exportStep,
     profile:{profileId:source.id,thickness,boundary:boundaryOf(sourceState.profile),
       holes:sourceState.profile.holes.map(h=>({id:h.id,x:h.x,y:h.y,radiusMm:h.radius}))},cuts});
+}
+
+/** Browser-safe readiness for a whole explicit writer chain. Individual cuts
+ * can remain blocked on an earlier native-only writer; this inspects the whole
+ * source contract without claiming that any exact geometry currently exists. */
+export function inspectRuntimeAnalyticBody(history,targetBodyId,{runtime,contract=pinnedAnalyticProfileContract}={}){
+  try{return {kind:'ready_for_native',targetBodyId,request:requestFromRuntimeAnalyticBody(history,targetBodyId,
+    {runtime,contract,requestId:'analytic.body.preflight',exportStep:false}),exactAuthority:false,independentInteroperability:false};}
+  catch(error){return unresolved('unsupported_profile',message(error),{targetBodyId});}
 }
 
 /** Host injects the pinned provider; archive and explicit body fences survive every async boundary. */

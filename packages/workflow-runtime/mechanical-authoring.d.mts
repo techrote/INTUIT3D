@@ -2,6 +2,7 @@ import type {UndoHistory} from '@intuit3d/model/transactions';
 import type {MechanicalShape,SelectedAnalyticProfile} from '@intuit3d/sketch/analytic-profile/v1';
 import type {WorkflowRuntime,RuntimeReport,WorkflowInvalidation} from './index.mjs';
 export type {MechanicalShape} from '@intuit3d/sketch/analytic-profile/v1';
+export {inspectRuntimeAnalyticBody as inspectMechanicalBodyNativeReadiness} from './analytic-body.mjs';
 export type MechanicalExtent={kind:'through_all'}|{kind:'blind';depthMm:number};
 export interface MechanicalServices {runtime:WorkflowRuntime}
 export interface MechanicalRequest {projectId:string;expectedRevision:number;eventPrefix:string}
