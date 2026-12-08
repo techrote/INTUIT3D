@@ -41,6 +41,10 @@ import { checkedModelArchiveSize, modelArchiveDownloadName, modelArchiveSummary 
 import { deleteLocalRecovery, listLocalRecoveries, readLocalRecovery, storeLocalRecovery, type LocalRecoverySummary } from './modelRecovery';
 import { appendImportTrace, serializeImportTrace, type ImportTraceEntry, type ImportTraceStage } from './importTrace';
 import { describeNativeStep } from './nativeStepStatus';
+import {inspectMechanicalBodies,editMechanicalBody} from '@intuit3d/workflow-runtime/mechanical-authoring/v1';
+import {MechanicalAuthoringPanel} from './MechanicalAuthoringPanel';
+import {MechanicalViewport,type MechanicalViewBody} from './MechanicalViewport';
+import type {MechanicalShapeValue} from './mechanicalDraft';
 
 const LABEL: Record<ModelDimension,string> = {
   width:'Plate width', depth:'Plate depth', holeDiameter:'Hole diameter',
@@ -106,6 +110,8 @@ function HoleScalarInput({hole,field,value,onCommit}:{
 export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const [history,setHistory]=useState<ModelSession>(()=>newModelPlateSession());
   const [sketchMode,setSketchMode]=useState(false);
+  const [mechanicalOpen,setMechanicalOpen]=useState(false);
+  const [mechanicalBodyId,setMechanicalBodyId]=useState('');
   // An unfinished circle is presentation-only. The INTENT journal changes
   // precisely once, after centre AND radius are accepted by RUNTIME/SKETCH.
   const [circleDrawing,setCircleDrawing]=useState<CircleDrawingState>({phase:'idle'});
@@ -239,6 +245,15 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     publishHistory:(next)=>{liveHistory.current=next;setHistory(next);},
     cutFeatureId:'cut',
   });
+  // Body selection is also a native receipt boundary, even at equal archive revision.
+  const nativeTarget=useRef('legacy:cut');
+  const resetNativeTarget=(target:string)=>{
+    if(nativeTarget.current===target)return;
+    nativeSession.current?.cancel();
+    nativeSession.current=createLivePlateSession({runtime,readCurrentHistory:()=>liveHistory.current,
+      publishHistory:next=>{liveHistory.current=next;setHistory(next);},cutFeatureId:'cut'});
+    nativeTarget.current=target;
+  };
   const nativeTicket=useRef(0); // UI-only generation; never document authority.
   const [nativeUrl,setNativeUrl]=useState('');
   const [nativeToken,setNativeToken]=useState('');
@@ -302,6 +317,34 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const plateAuthored=featureRows.some(row=>row.featureId==='plate');
   const cutAuthored=featureRows.some(row=>row.featureId==='cut');
   const generalBodies=useMemo(()=>generalProfileBodies(history),[history]);
+  const mechanicalBodies=useMemo(()=>inspectMechanicalBodies(history,{runtime}),[history]);
+  const selectedMechanical=mechanicalBodies.find(body=>body.bodyId===mechanicalBodyId)??null;
+  const mechanicalView=useMemo<MechanicalViewBody|null>(()=>{
+    if(!selectedMechanical?.editable||!selectedMechanical.shape||selectedMechanical.depthMm===null||
+       selectedMechanical.cuts.some(cut=>!cut.shape||!['pending_exact_provider','preview_only'].includes(cut.status)))return null;
+    return {bodyId:selectedMechanical.bodyId,name:selectedMechanical.name,shape:selectedMechanical.shape,
+      depthMm:selectedMechanical.depthMm,cuts:selectedMechanical.cuts.map(cut=>({
+        cutFeatureId:cut.cutFeatureId,shape:cut.shape!,extent:cut.extent,
+      }))};
+  },[selectedMechanical]);
+  const selectMechanicalBody=(bodyId:string)=>{
+    const body=inspectMechanicalBodies(liveHistory.current,{runtime}).find(item=>item.bodyId===bodyId);
+    setMechanicalBodyId(bodyId);setMechanicalOpen(true);setSketchMode(false);
+    if(body)setSelected(body.terminalFeatureId??body.extrudeFeatureId);
+    resetNativeTarget(bodyId?'body:'+bodyId:'legacy:cut');invalidateNative();
+  };
+  const editMechanicalDirect=(shape:MechanicalShapeValue,depthMm:number)=>{
+    try{
+      const source=liveHistory.current;
+      const body=inspectMechanicalBodies(source,{runtime}).find(item=>item.bodyId===mechanicalBodyId);
+      if(!body?.editable||!body.sketchSignature)throw Error('Select a current editable mechanical body.');
+      if(source!==history)throw Error('Direct-edit source changed; reselect the current body.');
+      const result=editMechanicalBody(source,{projectId:source.document.projectId,expectedRevision:source.document.revision,
+        eventPrefix:'workbench.mechanical.direct.'+source.document.revision,bodyId:body.bodyId,
+        expectedSketchSignature:body.sketchSignature,shape,depthMm},{runtime});
+      acceptHistory(result.history);setMessage('Mechanical dimensions committed in one undo frame. Native STEP is pending for the new revision.');
+    }catch(error){setMessage('Direct mechanical edit refused: '+String(error));}
+  };
   const generalEditTarget=generalBodies.find(b=>b.extrudeId===generalTargetId)??null;
   const generalEditDepth=generalEditTarget
     ?generalEditDraft?.extrudeId===generalEditTarget.extrudeId&&
@@ -326,7 +369,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     f.kind==='cut'&&f.writeTargets.length===1&&
     f.writeTargets[0]===generalSelectedBody.bodyId&&
     report.features.some(r=>r.featureId===f.id&&r.status==='pending_exact_provider'));
-  const renderSketch=sketchMode||(!plateActive&&!generalSolid);
+  const renderSketch=sketchMode||(!plateActive&&!generalSolid&&!selectedMechanical);
   const selectedActive=featureRows.some(row=>row.featureId===selected&&row.active);
   const editableLifecycle=selected==='plate'||selected==='cut';
   const removalImpact=selectedActive&&editableLifecycle
@@ -1111,6 +1154,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
     // A removed extrusion remains the selected recoverable tombstone after
     // reopening; only a never-extruded sketch selects the source sketch.
     setSketchMode(!hasPlate);setSelected(plateRows.length?'plate':'sketch.plate');
+    setMechanicalBodyId('');resetNativeTarget('legacy:cut');
     setActiveHole(null);setPendingImport(null);setFeatureCombo(null);
     setMessage(pendingImport.origin==='recovery'?'Local recovery restored as an unexported authoritative model; save an archive to retain a filesystem copy.':'Model archive reopened with durable feature IDs, undo/redo and no cached meshes.');
   };
@@ -1175,6 +1219,9 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
   const rebuildNative=async(action:'prepare'|'experimental-step'|'pinned-evidence')=>{
     const id=++nativeTicket.current;
     const current=liveHistory.current;
+    if(selectedMechanical){
+      invalidateNative();setNativeReport('Mechanical native export is awaiting the integrated v7 route. The plate route cannot export a different selected body.');return;
+    }
     if(!inspectModelSession(current).features.some(row=>row.featureId==='cut'&&row.status==='pending_exact_provider')){
       invalidateNative();setNativeReport('No STEP published: current authored cut is not ready. Repair the source and explicit body target.');
       return;
@@ -1332,6 +1379,11 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       <div className="ribbon-group"><span className="ribbon-label">GEOMETRY</span>
         <button className={!sketchMode?'ribbon-button active':'ribbon-button'} data-testid="runtime-mode-solid" onClick={()=>setSketchMode(false)}>Solid</button>
         <button className={sketchMode?'ribbon-button active':'ribbon-button'} data-testid="runtime-mode-sketch" onClick={()=>setSketchMode(true)}>Sketch</button>
+        <button type="button" className={mechanicalOpen?'ribbon-button active':'ribbon-button'}
+          data-testid="runtime-mechanical-tools" aria-pressed={mechanicalOpen}
+          onClick={()=>setMechanicalOpen(value=>!value)}>Mechanical solids</button>
+        <button type="button" className="ribbon-button" data-testid="runtime-jump-native"
+          onClick={()=>document.querySelector('[data-testid="runtime-native-panel"]')?.scrollIntoView({block:'start'})}>Native STEP</button>
         <button type="button" className={circleDrawing.phase!=='idle'?'ribbon-button active':'ribbon-button'}
           data-testid="runtime-circle-tool" aria-pressed={circleDrawing.phase!=='idle'}
           disabled={!geom || !!pendingImport}
@@ -1402,7 +1454,14 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       <p>Viewport solids are tessellated previews. A pending or unsupported native operation is <strong>not</strong> a validated STEP result. Scroll the tools ribbon horizontally to reach controls beyond the window width.</p>
         </details>
 
-        <div className="browser-project">Plate · {report.projectId}</div>
+        <div className="browser-project">Project · {report.projectId}</div>
+        {mechanicalBodies.length>0&&<div className="mechanical-browser" data-testid="mechanical-body-browser">
+          <div className="browser-subheading">Named mechanical bodies · {mechanicalBodies.length}</div>
+          {mechanicalBodies.map(body=><button type="button" key={body.bodyId}
+            data-testid={'mechanical-body-'+body.bodyId} aria-pressed={mechanicalBodyId===body.bodyId}
+            onClick={()=>selectMechanicalBody(body.bodyId)}><strong>{body.name}</strong>
+            <small>{body.bodyId} · {body.status}</small></button>)}
+        </div>}
         <div className="browser-subheading">Stable feature IDs</div>
         <div className="feature-list">
           {featureRows.map((row,i)=>{
@@ -1410,7 +1469,11 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
             return <button key={row.featureId} type="button"
               data-testid={`runtime-feature-${row.featureId}`}
               className={`feature-item${selected===row.featureId?' selected':''}${row.active?'':' removed'}`}
-              onClick={()=>{setSelected(row.featureId);setCascadeConfirmation(null);if(f?.kind==='sketch')setSketchMode(true);}}>
+              onClick={()=>{setSelected(row.featureId);setCascadeConfirmation(null);
+                const mechanical=mechanicalBodies.find(body=>body.extrudeFeatureId===row.featureId||body.sketchFeatureId===row.featureId||body.cuts.some(cut=>cut.cutFeatureId===row.featureId||cut.sketchFeatureId===row.featureId));
+                setMechanicalBodyId(mechanical?.bodyId??'');if(mechanical)setMechanicalOpen(true);
+                resetNativeTarget(mechanical?'body:'+mechanical.bodyId:'legacy:cut');invalidateNative();
+                if(f?.kind==='sketch')setSketchMode(true);}}>
               <span className="feature-position">{i+1}</span>
               <span className="feature-main"><span>{row.active?f?.kind.toUpperCase():'REMOVED'} · {row.featureId}</span>
                 <small>{row.active?f?.status:'tombstone · restorable'}</small></span>
@@ -1427,12 +1490,17 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
       </aside>
       <main className="editor-center" aria-label="Model-backed plate editor">
         <div className="viewport-header">
-          <div className="view-label"><strong>{renderSketch?'Sketch XY · solved profiles':cutActive||generalCutActive?'3D cut-intent preview':'3D uncut extrusion preview'}</strong>
+          <div className="view-label"><strong>{selectedMechanical?(renderSketch?'Mechanical sketch XY':'Mechanical solid preview'):renderSketch?'Sketch XY · solved profiles':cutActive||generalCutActive?'3D cut-intent preview':'3D uncut extrusion preview'}</strong>
             <span>{geom?'Public SKETCH solver + profile admission':'Invalid or unresolved geometry'}</span></div>
           <span className={geom?'preview-tag':'preview-tag stale'}>{geom?'TESSELLATED PREVIEW · NOT EXACT':'NO CURRENT VALID MESH'}</span>
         </div>
         <div className="viewport-stage">
-          {emptySketch?<BlankSketchCanvas draft={blankDraft} disabled={!!pendingImport||!!loadingFile}
+          {selectedMechanical?(mechanicalView?<MechanicalViewport body={mechanicalView} sketchMode={renderSketch}
+              disabled={!!pendingImport||!!loadingFile} depthBound={selectedMechanical.parameterBoundDepth}
+              onShapeEdit={shape=>editMechanicalDirect(shape,mechanicalView.depthMm)}
+              onDepthEdit={depth=>editMechanicalDirect(mechanicalView.shape,depth)}/>:
+              <div className="empty-overlay" data-testid="mechanical-invalid-preview">The selected mechanical body has an unresolved source or cut. Its semantic intent remains editable; no current solid preview is displayed.</div>):
+           emptySketch?<BlankSketchCanvas draft={blankDraft} disabled={!!pendingImport||!!loadingFile}
               runtimeReady={structuralContourRuntimeAvailable()}
               onBegin={startBlankDrawing} onPoint={addBlankVertex}
               onUndoPoint={()=>setBlankDraft(previous=>previous?undoBlankContourVertex(previous):null)}
@@ -1500,7 +1568,10 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
               `CIRCLE · Centre (${circleDrawing.center.x}, ${circleDrawing.center.y}) mm · Click radius`}
             {' · Escape to cancel · no journal edit until second click'}
           </div>}
-          <div className="viewport-hint">{renderSketch?(circleDrawing.phase!=='idle'?
+          <div className="viewport-hint">{selectedMechanical?(renderSketch?
+            'Drag centre, outer dimension or bore handles · Arrow keys edit by 1 mm (Shift: 0.1 mm) · Escape cancels an uncommitted drag':
+            'Orbit with left-drag · Pan with right-drag · Wheel zoom · Perspective / orthographic controls above · Exact STEP is evaluated separately'):
+            renderSketch?(circleDrawing.phase!=='idle'?
             'Circle tool: centre click → radius click; profile admission rejects overlaps or outside holes':
             'Drag chosen semantic contour edges, vertex/diameter handles or hole centres. Focus an edge or dimension and press arrows (Shift: 0.1 mm); click a hole then press arrows to nudge 1 mm (Shift: 10 mm), Ctrl-select for a group.'):
             'Drag extrusion-thickness grip or use ↑/↓ · Drag background to orbit · Wheel to zoom · Right-drag to pan'}</div>
@@ -1530,6 +1601,13 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
         <div className="panel-heading">PARAMETRIC INSPECTOR <span className="panel-count">mm</span></div>
         <div className="inspector-feature"><small>SELECTED SEMANTIC FEATURE</small><strong>{selected}</strong>
           <span>{report.features.find(f=>f.featureId===selected)?.status ?? 'Missing'}</span></div>
+        {mechanicalOpen&&<MechanicalAuthoringPanel history={history} bodies={mechanicalBodies}
+          selectedBodyId={mechanicalBodyId} disabled={!!pendingImport||!!loadingFile}
+          onSelect={selectMechanicalBody} onCommit={(next,source)=>{
+            if(liveHistory.current!==source)return false;acceptHistory(next);return true;
+          }} onMessage={setMessage}/>}
+        <details open={!mechanicalOpen} className="legacy-inspector-controls" data-testid="runtime-legacy-tools">
+        <summary>Sketch, plate and history controls</summary>
         <div className="inspector-section" data-testid="runtime-general-profile-authoring">
           <div className="section-head">SELECTED PROFILE → NAMED BODY · FEATUREOPS v1</div>
           <p className="microcopy" data-testid="runtime-general-source">
@@ -2018,8 +2096,10 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           </div>)}
           <p className="microcopy">Every added circle has a stable authored ID and fixed-centre/radius constraints. Drag its centre or amber diameter handle, edit its diameter here, undo/redo, or save and reopen the authoritative model. The base A/B diameter handles also drag. Add/remove requires SKETCH admission; preview and native STEP must rebuild after edits.</p>
         </div>
+        </details>
         <div className="inspector-section runtime-native" data-testid="runtime-native-panel">
           <div className="section-head">LOCAL NATIVE STEP · SOURCE-FENCED</div>
+          {selectedMechanical&&<p className="mechanical-help" data-testid="mechanical-native-pending">Selected body: {selectedMechanical.bodyId}. Exact export awaits the integrated v7 native route. No legacy plate STEP will be substituted.</p>}
           <p className="microcopy" data-testid="runtime-native-provider-state" role="status">
             <strong>{nativeIndicator.label}</strong> · {nativeIndicator.detail}
           </p>
@@ -2047,12 +2127,12 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
           </label>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-build" onClick={()=>void rebuildNative('prepare')}
-            disabled={!geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
+            disabled={!!selectedMechanical || !geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
             {nativeBusy?'Rebuilding local solid…':'Rebuild local solid + STEP'}
           </button>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-export" onClick={()=>void rebuildNative('experimental-step')}
-            disabled={!geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
+            disabled={!!selectedMechanical || !geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}>
             {nativeBusy?'Building source-bound STEP…':'Build and download current STEP'}
           </button>
           <button type="button" className="ribbon-button runtime-native-export"
@@ -2066,7 +2146,7 @@ export function RuntimeWorkbench({ onClose }: { onClose:()=>void }) {
             onClick={downloadPinnedEvidence}>Download pinned STEP evidence ZIP</button>
           <button type="button" className="ribbon-button runtime-native-export"
             data-testid="runtime-native-build-pinned-evidence"
-            disabled={!geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}
+            disabled={!!selectedMechanical || !geom || !cutActive || !!pendingImport || nativeBusy || !nativeUrl.trim() || !/^[a-f0-9]{64}$/.test(nativeToken.trim())}
             onClick={()=>void rebuildNative('pinned-evidence')}>
             {nativeBusy?'Evaluating native source…':'Build pinned STEP + download evidence ZIP'}
           </button>

@@ -31,6 +31,14 @@
     "./nonocct-step-probe": {
       "types": "./nonocct-step-probe.d.mts",
       "node": "./nonocct-step-probe.mjs"
+    },
+    "./mechanical-authoring/v1": {
+      "types": "./mechanical-authoring.d.mts",
+      "default": "./mechanical-authoring.mjs"
+    },
+    "./analytic-body/v1": {
+      "types": "./analytic-body.d.mts",
+      "default": "./analytic-body.mjs"
     }
   },
   "types": "./index.d.mts",

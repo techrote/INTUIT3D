@@ -9,6 +9,7 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,isAbsolute} from 'node:path';
 import {createExperimentalPlateWorkflow} from './experimental-plate.mjs';
+import {createAnalyticBodyWorkflow,ANALYTIC_BODY_STEP_VERIFICATION} from './analytic-body.mjs';
 
 export const LOCAL_PLATE_BRIDGE_FORMAT = 'intuit3d.local-plate-bridge';
 export const LOCAL_PLATE_BRIDGE_VERSION = 1;
@@ -31,13 +32,14 @@ function unresolved(code, reason) {
     exactAuthority:false, independentInteroperability:false};
 }
 function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
-function validBody(value) {
+function validBody(value,bodyRoute=false) {
+  const targetKey=bodyRoute?'targetBodyId':'cutFeatureId';
   return value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length === 4 &&
-    ['archive','cutFeatureId','requestId','exportStep'].every(k=>Object.hasOwn(value,k)) &&
+    ['archive',targetKey,'requestId','exportStep'].every(k=>Object.hasOwn(value,k)) &&
     typeof value.archive === 'string' && value.archive.length > 0 &&
     Buffer.byteLength(value.archive,'utf8') <= MAX_ARCHIVE_BYTES &&
-    typeof value.cutFeatureId === 'string' && ID.test(value.cutFeatureId) &&
+    typeof value[targetKey] === 'string' && ID.test(value[targetKey]) &&
     typeof value.requestId === 'string' && ID.test(value.requestId) &&
     typeof value.exportStep === 'boolean';
 }
@@ -53,6 +55,7 @@ function validBody(value) {
  */
 export async function startLocalPlateBridge({
   runtime, model, plateContract, runExperimentalPlate, providerKind='ocp',
+  analyticProfileContract,runPinnedOcct8AnalyticProfile,
   origin = 'http://127.0.0.1:5173', port = 0, timeoutMs = 25000,
 } = {}) {
   if (!Object.hasOwn(IDENTITIES,providerKind))
@@ -69,7 +72,11 @@ export async function startLocalPlateBridge({
   const workflow=createExperimentalPlateWorkflow({
     runtime,model,plateContract,runExperimentalPlate,providerKind,
   });
-  const requiredVerification=providerKind==='occt8'
+  if((analyticProfileContract!==undefined||runPinnedOcct8AnalyticProfile!==undefined)&&
+    (providerKind!=='occt8'||!analyticProfileContract||typeof runPinnedOcct8AnalyticProfile!=='function'))
+    throw new TypeError('bridge: analytic bodies require a complete explicitly pinned native provider');
+  const bodyWorkflow=analyticProfileContract?createAnalyticBodyWorkflow({runtime,contract:analyticProfileContract,runPinnedOcct8AnalyticProfile}):null;
+  const plateVerification=providerKind==='occt8'
     ? 'occt8_part21_plate_subset' : 'same_engine_step_readback';
   const token=randomBytes(32).toString('hex');
   let active=null;
@@ -97,8 +104,10 @@ export async function startLocalPlateBridge({
       safeWrite(403,unresolved('forbidden','non-loopback host or origin')); return;
     }
     const capabilityRoute=req.url==='/v1/plate/capabilities';
+    const bodyRoute=req.url==='/v1/body/evaluate';
+    const requiredVerification=bodyRoute?ANALYTIC_BODY_STEP_VERIFICATION:plateVerification;
     if (req.method==='OPTIONS' &&
-        (capabilityRoute||req.url==='/v1/plate/evaluate') && sameOrigin) {
+        (capabilityRoute||req.url==='/v1/plate/evaluate'||bodyRoute) && sameOrigin) {
       res.writeHead(204,{'Access-Control-Allow-Origin':origin,
         'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
         'Access-Control-Allow-Headers':'content-type, x-intuit3d-token',
@@ -115,17 +124,21 @@ export async function startLocalPlateBridge({
         format:LOCAL_PLATE_CAPABILITY_FORMAT,
         version:LOCAL_PLATE_CAPABILITY_VERSION,
         ...IDENTITIES[providerKind],
+        ...(bodyWorkflow?{analyticProfileVersion:7}:{}),
         exactAuthority:false,
         independentInteroperability:false,
         note:'Configured local provider identity only; native binary availability, execution and STEP accuracy are not proven by this handshake.',
       },sameOrigin);
       return;
     }
-    if (req.method!=='POST' || req.url!=='/v1/plate/evaluate') {
+    if (req.method!=='POST' || (req.url!=='/v1/plate/evaluate'&&!bodyRoute)) {
       safeWrite(404,unresolved('unknown_route','unsupported route'),sameOrigin); return;
     }
     if (req.headers['x-intuit3d-token']!==token) {
       safeWrite(403,unresolved('forbidden','invalid bridge token'),sameOrigin); return;
+    }
+    if(bodyRoute&&!bodyWorkflow){
+      safeWrite(422,unresolved('unsupported_provider','analytic body route requires configured pinned OCCT 8.0.1 v7 provider'),sameOrigin);return;
     }
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')) {
       safeWrite(415,unresolved('invalid_request','JSON content type required'),sameOrigin); return;
@@ -148,7 +161,7 @@ export async function startLocalPlateBridge({
         chunks.push(chunk);
       }
       raw=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (!validBody(raw)) throw new TypeError('invalid envelope');
+      if (!validBody(raw,bodyRoute)) throw new TypeError('invalid envelope');
     } catch {
       safeWrite(400,unresolved('invalid_request','invalid bounded evaluation envelope'),sameOrigin);
       return;
@@ -197,9 +210,10 @@ export async function startLocalPlateBridge({
     try {
       const archiveSha256=sha256(Buffer.from(raw.archive,'utf8'));
       if (raw.exportStep) folder=await mkdtemp(join(tmpdir(),'intuit3d-bridge-'));
-      const output=folder?join(folder,'plate.step'):undefined;
-      const nativeTask=workflow.evaluate(history,{
-        cutFeatureId:raw.cutFeatureId,requestId:raw.requestId,
+      const filename=bodyRoute?'body.step':'plate.step';
+      const output=folder?join(folder,filename):undefined;
+      const nativeTask=(bodyRoute?bodyWorkflow:workflow).evaluate(history,{
+        ...(bodyRoute?{targetBodyId:raw.targetBodyId}:{cutFeatureId:raw.cutFeatureId}),requestId:raw.requestId,
         readCurrentHistory:()=>history,exportStep:raw.exportStep,
         ...(output?{stepOutput:output}:{}),timeoutMs,signal:abort.signal,
       });
@@ -223,7 +237,7 @@ export async function startLocalPlateBridge({
       const result=outcome;
       if (abort.signal.aborted) return;
       let step=null, publicResult=result;
-      if (result.kind==='experimental_plate_evaluated' && raw.exportStep) {
+      if (['experimental_plate_evaluated','experimental_body_evaluated'].includes(result.kind) && raw.exportStep) {
         const info=result.artifact;
         if (!info || info.path!==output || !Number.isSafeInteger(info.bytes) ||
             info.bytes<1 || info.bytes>MAX_STEP_BYTES ||
@@ -235,12 +249,12 @@ export async function startLocalPlateBridge({
           if (bytes.length!==info.bytes || sha256(bytes)!==info.sha256) {
             publicResult=unresolved('invalid_step','STEP bytes failed host digest verification');
           } else {
-            step={filename:'plate.step',bytes:info.bytes,sha256:info.sha256,
+            step={filename,bytes:info.bytes,sha256:info.sha256,
               verification:requiredVerification,base64:bytes.toString('base64')};
           }
         }
       }
-      if (publicResult.kind==='experimental_plate_evaluated') {
+      if (['experimental_plate_evaluated','experimental_body_evaluated'].includes(publicResult.kind)) {
         publicResult={...publicResult,artifact:publicResult.artifact?{
           bytes:publicResult.artifact.bytes,sha256:publicResult.artifact.sha256,
           verification:publicResult.artifact.verification,
@@ -295,6 +309,7 @@ export async function startLocalPlateBridge({
 // The browser never supplies worker paths, native settings or backend identity.
 export async function startLocalPinnedOcct8Bridge({
   workerExecutable,runPinnedOcct8Plate,pythonExecutable,
+  runPinnedOcct8AnalyticProfile,
   crossVersionStepAudit=false,...options
 }={}) {
   if(typeof workerExecutable!=='string'||!isAbsolute(workerExecutable)||
@@ -308,6 +323,9 @@ export async function startLocalPinnedOcct8Bridge({
     throw new TypeError('pinned OCCT8 bridge must not override provider identity');
   return startLocalPlateBridge({
     ...options,providerKind:'occt8',
+    ...(runPinnedOcct8AnalyticProfile?{runPinnedOcct8AnalyticProfile:(request,nativeOptions)=>runPinnedOcct8AnalyticProfile(request,{
+      ...nativeOptions,workerExecutable,...(pythonExecutable?{pythonExecutable}:{}),
+    })}:{}),
     runExperimentalPlate:(request,nativeOptions)=>runPinnedOcct8Plate(request,{
       ...nativeOptions,workerExecutable,part21StepAudit:true,
       crossVersionStepAudit,

@@ -179,6 +179,10 @@
     "./closed-contour-insertion/v1": {
       "types": "./closed-contour-insertion.d.mts",
       "default": "./closed-contour-insertion.mjs"
+    },
+    "./analytic-profile/v1": {
+      "types": "./analytic-profile.d.mts",
+      "default": "./analytic-profile.mjs"
     }
   },
   "types": "./index.d.mts",

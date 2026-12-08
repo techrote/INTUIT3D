@@ -17,6 +17,7 @@ import {commitUndoableParameterFormulaTableEdit} from '@intuit3d/model/parameter
 export const LIVE_PLATE_SESSION_FORMAT='intuit3d.live-plate-session';
 export const LIVE_PLATE_SESSION_VERSION=1;
 const ID=/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
+const evaluatedKind=kind=>kind==='experimental_plate_evaluated'||kind==='experimental_body_evaluated';
 const lifecycleRefused=(code,reason)=>({
   kind:'refused',code,reason,notCommitted:true,exactAuthority:false,
 });
@@ -50,7 +51,7 @@ export function createLivePlateSession({
   // cache. It is invalidated alongside receipts on every authoritative edit.
   function recordOutcome(result) {
     lastOutcomeKind=result.kind;
-    lastOutcomeProducedStep=result.kind==='experimental_plate_evaluated' && !!result.step;
+    lastOutcomeProducedStep=evaluatedKind(result.kind) && !!result.step;
     lastOutcomeCode=result.kind==='unresolved' && typeof result.code==='string'
       ? result.code : result.kind==='unresolved'?'requires_reconciliation':null;
     lastOutcomeReason=result.kind==='unresolved' && typeof result.reason==='string'
@@ -69,7 +70,7 @@ export function createLivePlateSession({
     // *previously verified*, still-current STEP. An actual model edit/reopen
     // always calls discard() without this option and invalidates the receipt.
     const retain=preserveCurrentStep &&
-      latest?.kind==='experimental_plate_evaluated' && !!latest.step &&
+      evaluatedKind(latest?.kind) && !!latest.step &&
       latestArchive===observed;
     serial++;
     controller?.abort();
@@ -291,10 +292,10 @@ export function createLivePlateSession({
         :lastOutcomeKind==='unresolved'
           ? (lastOutcomeCode==='cancelled'?'cancelled'
             :sourceRefusals.includes(lastOutcomeCode)?'blocked':'provider_failed')
-          :lastOutcomeKind==='experimental_plate_evaluated'?'evaluated':'idle';
+          :evaluatedKind(lastOutcomeKind)?'evaluated':'idle';
       const stepAvailability=!hasVerifiedStep?'unavailable'
         :(inFlight||lastOutcomeKind==='unresolved'||
-          (lastOutcomeKind==='experimental_plate_evaluated'&&!lastOutcomeProducedStep)
+          (evaluatedKind(lastOutcomeKind)&&!lastOutcomeProducedStep)
           ?'last_good':'current');
       return {format:LIVE_PLATE_SESSION_FORMAT,version:LIVE_PLATE_SESSION_VERSION,
         projectId:state.report.projectId,revision:state.report.revision,
@@ -618,9 +619,10 @@ export function createLivePlateSession({
         recordOutcome(refuse('cancelled','native evaluation cancelled'));
     },
     /** A download button must obtain bytes through this synchronously, at use time. */
-    currentStep() {
+    currentStep({targetBodyId}={}) {
       const current=synchronize();
-      if(!latest || latestArchive!==current.archive || latest.kind!=='experimental_plate_evaluated')
+      if(!latest || latestArchive!==current.archive || !evaluatedKind(latest.kind) ||
+          (targetBodyId!==undefined&&latest.result?.targetBodyId!==targetBodyId))
         return null;
       // Return independent bytes per download. A transferred/detached or
       // accidentally edited UI buffer cannot corrupt the retained receipt.
@@ -632,11 +634,11 @@ export function createLivePlateSession({
      * Single-click source-bound native STEP receipt. No second journal or
      * provider: the existing verified client result supplies the provenance.
      */
-    currentStepReceipt({requiredBackend}={}) {
+    currentStepReceipt({requiredBackend,targetBodyId}={}) {
       if(requiredBackend!==undefined &&
           !['OCCT-cxx-8.0.1','OCP-python-prototype'].includes(requiredBackend))
         throw new TypeError('live plate session: unsupported receipt backend');
-      const step=session.currentStep();
+      const step=session.currentStep({targetBodyId});
       if(!step) return null;
       const source=latest?.source, producer=latest?.result;
       const current=synchronize();
@@ -650,11 +652,12 @@ export function createLivePlateSession({
           !/^[a-f0-9]{64}$/.test(source.archiveSha256||'')||
           !/^[a-f0-9]{64}$/.test(step.sha256||'')||
           !ID.test(producer.requestId||'')||
-          producer.cutFeatureId!==cutFeatureId||
+          (producer.kind==='experimental_body_evaluated'?!ID.test(producer.targetBodyId||''):producer.cutFeatureId!==cutFeatureId)||
           (requiredBackend!==undefined&&producer.backend!==requiredBackend)||
           !((producer.backend==='OCCT-cxx-8.0.1'&&
              producer.occtVersion==='8.0.1'&&
-             step.verification==='occt8_part21_plate_subset')||
+             (step.verification==='occt8_part21_plate_subset'||
+              (producer.kind==='experimental_body_evaluated'&&step.verification==='occt8_same_engine_step_readback')))||
             (producer.backend==='OCP-python-prototype'&&
              producer.occtVersion==='7.9.3.1'&&
              step.verification==='same_engine_step_readback'))||
@@ -668,7 +671,9 @@ export function createLivePlateSession({
           archiveSha256:source.archiveSha256,
         }),
         producer:Object.freeze({
-          requestId:producer.requestId,cutFeatureId:cutFeatureId,
+          requestId:producer.requestId,
+          ...(producer.kind==='experimental_body_evaluated'?{targetBodyId:producer.targetBodyId,scope:'selected_body',
+            excludedBodyIds:[...producer.selection.excludedBodyIds]}:{cutFeatureId}),
           backend:producer.backend,occtVersion:producer.occtVersion,
         }),
         step,exactAuthority:false,independentInteroperability:false,
@@ -683,9 +688,9 @@ export function createLivePlateSession({
      * custody only; a real click, C++ source build and non-OCCT import still
      * require independent evidence.
      */
-    captureCurrentStepEvidence({requiredBackend='OCCT-cxx-8.0.1'}={}) {
+    captureCurrentStepEvidence({requiredBackend='OCCT-cxx-8.0.1',targetBodyId}={}) {
       const current=synchronize();
-      const receipt=session.currentStepReceipt({requiredBackend});
+      const receipt=session.currentStepReceipt({requiredBackend,targetBodyId});
       if(!receipt) return null;
       // Even a caller-supplied, non-deterministic history reader may not mix
       // this receipt with a different same-revision archive.
@@ -709,7 +714,7 @@ export function createLivePlateSession({
       });
     },
     /** Latest request wins, even if a cancelled provider ignores AbortSignal. */
-    async evaluate({url,token,requestId,exportStep=true,signal,fetchImpl,
+    async evaluate({url,token,requestId,targetBodyId,exportStep=true,signal,fetchImpl,
       deadlineMs=30000,requiredBackend}={}) {
       // A hung HTTP fetch or non-cooperative native adapter must not leave
       // WORKBENCH awaiting a promise indefinitely. The deadline covers busy
@@ -717,7 +722,9 @@ export function createLivePlateSession({
       if(!Number.isSafeInteger(deadlineMs)||deadlineMs<25||deadlineMs>120000)
         throw new RangeError('live plate session: deadlineMs must be an integer from 25 to 120000');
       const before=synchronize();
-      discard({preserveCurrentStep:true});
+      if(targetBodyId!==undefined&&!ID.test(targetBodyId))throw new TypeError('live session: invalid selected body');
+      const sameTarget=targetBodyId===undefined?latest?.result?.targetBodyId===undefined:latest?.result?.targetBodyId===targetBodyId;
+      discard({preserveCurrentStep:sameTarget});
       const operation=serial;
       const abort=new AbortController();
       controller=abort;
@@ -743,7 +750,7 @@ export function createLivePlateSession({
             return refuse('stale_revision','a newer edit or request superseded native evaluation');
           try {
             result=await evaluateImpl({url,token,runtime,readCurrentHistory,
-              cutFeatureId,requestId:id,exportStep,signal:abort.signal,
+              cutFeatureId,...(targetBodyId!==undefined?{targetBodyId}:{}),requestId:id,exportStep,signal:abort.signal,
               ...(requiredBackend?{requiredBackend}:{}),
               ...(fetchImpl?{fetchImpl}:{}),});
           } catch(error) {
@@ -756,16 +763,18 @@ export function createLivePlateSession({
         if(synchronize().archive!==before.archive||serial!==operation)
           return refuse('stale_revision','a newer edit or request superseded native evaluation');
         if(abort.signal.aborted) return refuse('cancelled','native evaluation cancelled');
-        if(!result||!['unresolved','experimental_plate_evaluated'].includes(result.kind)||
+        if(!result||!['unresolved','experimental_plate_evaluated','experimental_body_evaluated'].includes(result.kind)||
             result.exactAuthority!==false||result.independentInteroperability!==false) {
           const failure=refuse('invalid_provider_result','native response is not a qualified experimental contract');
           recordOutcome(failure);
           return failure;
         }
-        if(result.kind==='experimental_plate_evaluated' &&
+        if(evaluatedKind(result.kind) &&
             (result.source?.projectId!==before.report.projectId||
              result.source.revision!==before.report.revision||
-             result.result?.requestId!==id||result.result?.cutFeatureId!==cutFeatureId||
+             result.result?.requestId!==id||
+             (targetBodyId!==undefined?result.kind!=='experimental_body_evaluated'||result.result?.targetBodyId!==targetBodyId:
+               result.kind!=='experimental_plate_evaluated'||result.result?.cutFeatureId!==cutFeatureId)||
              (exportStep&&!result.step)||(!exportStep&&result.step))) {
           const failure=refuse('invalid_provider_result','native result does not match current authored request');
           recordOutcome(failure);
@@ -773,7 +782,7 @@ export function createLivePlateSession({
         }
         // A failed same-revision refresh must not erase verified current bytes.
         recordOutcome(result);
-        if(result.kind==='experimental_plate_evaluated' && result.step ||
+        if(evaluatedKind(result.kind) && result.step ||
            !latest || latestArchive!==before.archive) {
           // The public evaluation result belongs to the caller. Never cache
           // its mutable Uint8Array for later downloads: a consumer may reuse,

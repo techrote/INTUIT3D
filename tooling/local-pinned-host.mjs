@@ -20,6 +20,8 @@ import * as sketch from '@intuit3d/sketch';
 import * as discovery from '@intuit3d/sketch/profile-discovery/v1';
 import * as plateContract from '@intuit3d/kernel-contract/plate-v1';
 import {runPinnedOcct8Plate} from '@intuit3d/kernel-contract/local-occt8-provider';
+import * as analyticProfileContract from '@intuit3d/kernel-contract/occt8-analytic-profile-v7';
+import {runPinnedOcct8AnalyticProfile} from '@intuit3d/kernel-contract/local-occt8-analytic-profile-provider';
 import {createWorkflowRuntime} from '@intuit3d/workflow-runtime';
 import {startLocalPinnedOcct8Bridge} from '@intuit3d/workflow-runtime/local-plate-bridge';
 
@@ -49,7 +51,7 @@ async function main(){
   });
   const host=await startLocalPinnedOcct8Bridge({
     runtime,model,plateContract,
-    workerExecutable:worker.path,runPinnedOcct8Plate,
+    workerExecutable:worker.path,runPinnedOcct8Plate,analyticProfileContract,runPinnedOcct8AnalyticProfile,
     origin:process.env.INTUIT3D_WEB_ORIGIN||'http://127.0.0.1:5173',
     port:0,timeoutMs:45000,
   });
