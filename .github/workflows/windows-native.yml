@@ -130,7 +130,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $zip = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/native-release" -Filter '*.zip')
           if ($zip.Count -ne 1) { throw 'Expected exactly one original portable ZIP' }
-          $extracted = Join-Path $env:RUNNER_TEMP 'INTUIT3D Native Extracted'
+          $extracted = Join-Path $env:RUNNER_TEMP 'INTUIT3D Native Extracted-Δ-零-𐐷'
           Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath $extracted
           Push-Location $extracted
           try {
@@ -147,7 +147,7 @@ jobs:
           } finally { Pop-Location }
       - name: Real Windows Chrome mechanical authoring and downloaded pinned STEP on extracted package
         shell: pwsh
-        working-directory: ${{ runner.temp }}/INTUIT3D Native Extracted
+        working-directory: ${{ runner.temp }}/INTUIT3D Native Extracted-Δ-零-𐐷
         run: |
           & '.\runtime\node\node.exe' evaluation/run-native-browser.mjs "$env:RUNNER_TEMP/native-evidence/extracted-browser"
           if ($LASTEXITCODE -ne 0) { throw 'Extracted native Windows browser qualification failed' }
