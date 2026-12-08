@@ -577,3 +577,7 @@ kbd { font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; color: #829a
   .runtime-shell .viewport-header {height:auto;min-height:42px;flex-wrap:wrap;gap:4px;padding:6px 10px;}
   .runtime-shell .view-label {flex-wrap:wrap;gap:4px;}
 }
+
+.mechanical-dependency-list {padding-left:18px;margin:8px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
+.mechanical-remove-confirm {display:flex;align-items:flex-start;gap:8px;margin:10px 0;font-size:11px;line-height:1.45;}
+.mechanical-remove-confirm input {flex:none;margin:2px 0 0;}

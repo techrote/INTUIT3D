@@ -129,7 +129,7 @@ try{
   const target=targets.find(t=>t.type==='page'&&t.webSocketDebuggerUrl);assert(target,'No Chromium page target');
   socket=new WebSocket(target.webSocketDebuggerUrl);
   socket.addEventListener('message',event=>{
-    const packet=JSON.parse(event.data);if(packet.method==='Runtime.exceptionThrown')exceptions.push(packet.params.exceptionDetails);
+    const packet=JSON.parse(event.data);if(process.env.INTUIT3D_BROWSER_DIAGNOSE==='1'&&packet.method==='Runtime.consoleAPICalled')console.log('MECHANICAL_CONSOLE '+JSON.stringify(packet.params.args.map(a=>a.value??a.description)));if(packet.method==='Runtime.exceptionThrown')exceptions.push(packet.params.exceptionDetails);
     const request=pending.get(packet.id);if(!request)return;
     pending.delete(packet.id);clearTimeout(request.timer);
     packet.error?request.reject(Error(JSON.stringify(packet.error))):request.resolve(packet.result);
@@ -199,6 +199,25 @@ try{
   assert(await evaluate('document.querySelector("[data-testid=mechanical-edit-apply]")?.disabled'),'Stale editor can overwrite a newer model');
   await buttonByText('Redo');await click(selector('mechanical-edit-load'));
   checks.push('invalid dimensions and stale edit drafts refuse without silent overwrite');
+  await details('mechanical-profile-repair');await details('mechanical-source-removal');
+  await click(selector('mechanical-source-remove-ack'));
+  before=await revision();await click(selector('mechanical-source-remove'));await changed(before,'explicit source removal');
+  await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Source needs repair'),'blocked source diagnostic');
+  assert(!await evaluate('document.querySelector("[data-testid=mechanical-viewport]")'),'Broken source retained a current mechanical mesh');
+  await details('mechanical-replacement-tool');
+  before=await revision();await click(selector('mechanical-replacement-create'));await changed(before,'first replacement sketch');
+  before=await revision();await click(selector('mechanical-replacement-create'));await changed(before,'second identical replacement sketch');
+  await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Several possible replacements'),'ambiguous semantic candidates');
+  assert(await value(selector('mechanical-repair-candidate'))==='','Ambiguous replacement was silently selected');
+  assert(await evaluate('document.querySelector("[data-testid=mechanical-repair-apply]")?.disabled'),'Ambiguous repair is actionable without explicit choice');
+  await click(selector('mechanical-repair-candidate'));await key('Home','Home',36);await key('ArrowDown','ArrowDown',40);await key('Enter','Enter',13);await key('Tab','Tab',9);
+  assert(!!await value(selector('mechanical-repair-candidate')),'Replacement keyboard selection did not take effect');
+  before=await revision();await click(selector('mechanical-repair-apply'));await changed(before,'explicit profile repair');
+  await eventually(()=>evaluate('!!document.querySelector("[data-testid=mechanical-viewport]")'),'repaired semantic body preview');
+  await buttonByText('Undo');await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Several possible replacements'),'repair undo restores broken original reference');
+  await buttonByText('Redo');await eventually(async()=>(await text(selector('mechanical-repair-state')))?.includes('Source resolved'),'repair redo restores selected replacement');
+  checks.push('broken source stays visible, identical candidates remain ambiguous, explicit repair is undoable');
+  await screenshot('04-explicit-profile-repair');
   const archive=await save(),bytes=readFileSync(archive);
   record.archive={file:archive.split('/').at(-1),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
   await reopen(archive);await click(selector('mechanical-body-'+bodyId));
