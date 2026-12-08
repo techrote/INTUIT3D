@@ -1,0 +1,141 @@
+{
+  "format": "intuit3d.workflow-analytic-body",
+  "version": 1,
+  "projectId": "topology.campaign",
+  "revision": 10,
+  "targetBodyId": "body.part",
+  "requestId": "topology.native.repaired-floor",
+  "kind": "experimental_body_evaluated",
+  "bodyId": "body.part",
+  "selection": {
+    "scope": "selected_body",
+    "targetBodyId": "body.part",
+    "excludedBodyIds": []
+  },
+  "intendedProfile": {
+    "profileId": "source.profile",
+    "thickness": 16,
+    "boundary": [
+      {
+        "id": "source.profile:outer",
+        "kind": "circle",
+        "center": {
+          "x": 0,
+          "y": 0
+        },
+        "radiusMm": 30
+      }
+    ],
+    "holes": []
+  },
+  "intendedCuts": [
+    {
+      "featureId": "cut.part",
+      "kind": "circle",
+      "x": 0,
+      "y": 0,
+      "radius": 8,
+      "cutDepthMm": 6
+    }
+  ],
+  "backend": "OCCT-cxx-8.0.1",
+  "occtVersion": "8.0.1",
+  "observed": {
+    "source": {
+      "valid": true,
+      "solidCount": 1,
+      "shellCount": 1,
+      "faceCount": 5,
+      "volumeMm3": 44032.562632714544,
+      "surfaceAreaMm2": 8972.388618652449,
+      "boundsMm": {
+        "xmin": -30,
+        "xmax": 30,
+        "ymin": -30,
+        "ymax": 30,
+        "zmin": 0,
+        "zmax": 16
+      },
+      "cylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ]
+    },
+    "stepReadback": {
+      "valid": true,
+      "solidCount": 1,
+      "shellCount": 1,
+      "faceCount": 5,
+      "volumeMm3": 44032.562632715344,
+      "surfaceAreaMm2": 8972.388618652665,
+      "boundsMm": {
+        "xmin": -30,
+        "xmax": 30,
+        "ymin": -30,
+        "ymax": 30,
+        "zmin": 0,
+        "zmax": 16
+      },
+      "cylindricalWalls": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 8,
+          "axisZ": 1
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 30,
+          "axisZ": -1
+        }
+      ]
+    }
+  },
+  "expectedMetrics": {
+    "volumeMm3": 44032.56263271454,
+    "surfaceAreaMm2": 8972.388618652449,
+    "solidCount": 1,
+    "shellCount": 1,
+    "faceCount": 5,
+    "boundsMm": {
+      "xmin": -30,
+      "xmax": 30,
+      "ymin": -30,
+      "ymax": 30,
+      "zmin": 0,
+      "zmax": 16
+    },
+    "cylindricalWalls": [
+      {
+        "x": 0,
+        "y": 0,
+        "radius": 8
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "radius": 30
+      }
+    ]
+  },
+  "artifact": {
+    "path": "/workspace/scratch/bbb7cc1e72ff/intent-topology-native-evidence-v2/repaired-floor.step",
+    "bytes": 9605,
+    "sha256": "b5c9d71fb98657e375bb863f2d172ec0876f62243c12e502d4d79d59deeea877",
+    "verification": "occt8_same_engine_step_readback"
+  },
+  "exactAuthority": false,
+  "independentInteroperability": false,
+  "note": "Pinned OCCT 8.0.1 analytic-profile execution and same-engine STEP readback; independent interoperability remains a separate gate."
+}

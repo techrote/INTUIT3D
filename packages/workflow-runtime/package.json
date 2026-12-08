@@ -39,6 +39,10 @@
     "./analytic-body/v1": {
       "types": "./analytic-body.d.mts",
       "default": "./analytic-body.mjs"
+    },
+    "./mechanical-topology/v1": {
+      "types": "./mechanical-topology.d.mts",
+      "default": "./mechanical-topology.mjs"
     }
   },
   "types": "./index.d.mts",
