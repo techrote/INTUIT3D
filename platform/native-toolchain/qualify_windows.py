@@ -8,6 +8,7 @@ An existing prefix is reusable only with its complete source/hash manifest.
 from __future__ import annotations
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,91 @@ from qualify import COMMIT, PIN, TOOLKITS, compare_geometry, sha256
 
 SCHEMA = "intuit3d.windows-native-qualification/v1"
 PREFIX_SCHEMA = "intuit3d.windows-occt-prefix/v1"
+ANALYTIC_FIXTURES = (
+    "occt8-circular-adaptor", "occt8-obround-mount",
+    "occt8-stepped-support-voids", "occt8-stepped-bearing-collar",
+)
+NATIVE_SOURCE_FILES = (
+    "native/occt8/plate_worker.cpp", "native/occt8/analytic_profile_v7.hxx",
+    "native/occt8/CMakeLists.txt", "native/occt8_bridge.py",
+    "native/occt8_analytic_contract.py", "native/process_supervision.py",
+    "native/protocol.py", "native/plate_envelope.py", "native/occt8_cut_contract.py",
+    "native/occt8_profile_contract.py", "native/occt8_orthogonal_contract.py",
+    "native/occt8_linear_contract.py", "platform/native-toolchain/qualify_windows.py",
+    "platform/native-toolchain/qualify.py", "native/occt8/part21_oracle.py",
+    "native/examples/plate-two-holes.request.json",
+    *[f"native/examples/{name}.request.json" for name in ANALYTIC_FIXTURES],
+)
+
+
+def source_identities(kernel_tree: Path) -> dict:
+    return {name: sha256(kernel_tree / name) for name in NATIVE_SOURCE_FILES}
+
+
+def analytic_contract(kernel_tree: Path):
+    spec = importlib.util.spec_from_file_location(
+        "intuit3d_windows_analytic_contract", kernel_tree / "native/occt8_analytic_contract.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def analytic_cases(kernel_tree: Path) -> list[tuple[str, dict]]:
+    """Exact contract fixtures, explicitly separate from workbench specimens."""
+    cases = []
+    for name in ANALYTIC_FIXTURES:
+        original = json.loads((kernel_tree / f"native/examples/{name}.request.json").read_text())
+        for stage in ("initial", "retrospective-depth"):
+            request = json.loads(json.dumps(original))
+            request["requestId"] = f"windows.{name}.{stage}"
+            request["exportStep"] = True
+            if stage != "initial":
+                before = request["profile"]["thickness"]
+                request["profile"]["thickness"] += 5
+                request["revision"] += 1
+                for cut in request["cuts"]:
+                    if cut["cutDepthMm"] == before:
+                        cut["cutDepthMm"] = request["profile"]["thickness"]
+            cases.append((name + "-" + stage, request))
+    return cases
+
+
+def compare_analytic_geometry(result: dict, request: dict, step: Path, contract) -> dict:
+    contract.validate_analytic_request(request)
+    core = {key: value for key, value in result.items()
+            if key not in ("stepPath", "stepSha256", "stepVerification")}
+    contract.validate_analytic_result(request, core)
+    if result.get("stepVerification") != "occt-8.0.1-same-engine":
+        raise ValueError("Analytic STEP same-engine receipt is absent")
+    if Path(result.get("stepPath", "")).resolve() != step.resolve():
+        raise ValueError("Analytic STEP path identity changed")
+    size = step.stat().st_size if step.is_file() else 0
+    if not 256 <= size <= 32 * 1024 * 1024 or sha256(step) != result.get("stepSha256"):
+        raise ValueError("Original analytic STEP bytes/digest mismatch")
+    with step.open("rb") as stream:
+        if not stream.read(64).lstrip().startswith(b"ISO-10303-21;"):
+            raise ValueError("Analytic STEP physical header is absent")
+    return {"protocol": request["protocol"], "requestId": request["requestId"],
+            "featureId": request["featureId"], "revision": request["revision"],
+            "expected": contract.expected_analytic_metrics(request),
+            "observed": {"source": result["source"], "stepReadback": result["stepReadback"]},
+            "step": str(step.resolve()), "stepSha256": result["stepSha256"], "stepBytes": size,
+            "proof": "actual_relocated_worker_plus_same_engine_analytic_v7",
+            "authority": "native_contract_fixture_not_workbench_authoring",
+            "independentCadInteroperability": False}
+
+
+def blind_floor_negative_cases(kernel_tree: Path) -> list[tuple[str, dict]]:
+    base = json.loads((kernel_tree / "native/examples/occt8-circular-adaptor.request.json").read_text())
+    cases = []
+    for kind in ("circle", "rectangle"):
+        request = json.loads(json.dumps(base))
+        request["requestId"] = "windows.raw.invalid-floor." + kind
+        request["exportStep"] = True
+        request["cuts"] = [next(cut for cut in request["cuts"] if cut["kind"] == kind)]
+        request["cuts"][0]["cutDepthMm"] = request["profile"]["thickness"] - 1e-8
+        cases.append(("invalid-floor-" + kind, request))
+    return cases
 
 
 def build_flags(prefix: Path) -> list[str]:
@@ -76,11 +162,12 @@ def qualify(args) -> int:
     args.output.mkdir(parents=True)
     report = {"schema": SCHEMA, "status": "BLOCKED", "nativeCppExecuted": False,
               "independentCadInteroperability": False, "windowsBrowserQualified": False,
-              "ownerAccepted": False, "commands": [], "artifacts": [],
+              "ownerAccepted": False, "commands": [], "artifacts": [], "negativeControls": [],
+              "unicodePath": {"status": "NOT_RUN", "qualified": False},
               "host": {"platform": sys.platform, "machine": platform.machine(),
                        "python": sys.version, "windows": platform.platform()}}
 
-    def run(argv, *, env=None, stdin=None, limit=None):
+    def run(argv, *, env=None, stdin=None, limit=None, expected_returncode=0):
         index = len(report["commands"]) + 1
         log_name = f"command-{index:02d}.log"
         item = {"argv": [str(v) for v in argv], "log": log_name}
@@ -98,8 +185,9 @@ def qualify(args) -> int:
                                     timeout=limit or args.timeout)
             output = result.stdout
             (args.output / log_name).write_bytes(output)
-        item.update(returncode=result.returncode, elapsedSeconds=time.perf_counter()-start)
-        if result.returncode:
+        item.update(returncode=result.returncode, expectedReturncode=expected_returncode,
+                    elapsedSeconds=time.perf_counter()-start)
+        if result.returncode != expected_returncode:
             raise RuntimeError(f"Command failed; inspect {log_name}")
         return output.decode("utf-8", errors="replace").strip()
 
@@ -114,6 +202,7 @@ def qualify(args) -> int:
         if run(["git", "-C", args.kernel_tree, "status", "--porcelain", "--untracked-files=no"]):
             raise ValueError("Application tracked source changed before native build")
         report["sourceCommit"] = source_sha
+        report["sourceFiles"] = source_identities(args.kernel_tree)
         report["occtCommit"] = COMMIT
         report["compiler"] = run(["cmd", "/d", "/c", "cl 2>&1 & exit /b 0"])
         if not args.prefix.exists():
@@ -139,6 +228,15 @@ def qualify(args) -> int:
              "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
              f"-DINTUIT3D_OCCT8_PREFIX={args.prefix}"])
         run(["cmake", "--build", worker_build, "--parallel", str(args.jobs)])
+        build_records = [worker_build / name for name in (
+            "CMakeCache.txt", "build.ninja", "CMakeFiles/rules.ninja")]
+        build_records += sorted((worker_build / "CMakeFiles").glob("*/CMakeCXXCompiler.cmake"))
+        report["workerBuildFiles"] = {path.relative_to(worker_build).as_posix(): sha256(path)
+                                      for path in build_records}
+        for path in build_records:
+            retained = args.output / "worker-build-records" / path.relative_to(worker_build)
+            retained.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, retained)
         worker = worker_build / "intuit3d_occt8_plate.exe"
         if worker.read_bytes()[:2] != b"MZ":
             raise ValueError("Native worker is not an actual Windows PE executable")
@@ -185,11 +283,61 @@ def qualify(args) -> int:
             result = json.loads(response)
             (args.output / f"response-{thickness}mm.json").write_text(response+"\n")
             report["artifacts"].append(compare_geometry(result, request, step))
+        contract = analytic_contract(args.kernel_tree)
+        for name, request in analytic_cases(args.kernel_tree):
+            contract.validate_analytic_request(request)
+            request_path = args.output / f"{name}.request.json"
+            request_path.write_text(json.dumps(request, indent=2)+"\n", encoding="utf-8")
+            step = args.output / f"{name}.step"
+            response = run([sys.executable, args.kernel_tree / "native/occt8_bridge.py",
+                            "--worker", relocated, "--step-output", step,
+                            "--timeout", "60"], env=env,
+                           stdin=json.dumps(request).encode(), limit=75)
+            result = json.loads(response)
+            (args.output / f"{name}.response.json").write_text(response+"\n", encoding="utf-8")
+            checked = compare_analytic_geometry(result, request, step, contract)
+            checked.update(requestFile=request_path.name, requestSha256=sha256(request_path))
+            report["artifacts"].append(checked)
+        for name, request in blind_floor_negative_cases(args.kernel_tree):
+            canonical = args.output / f"{name}.canonical.txt"
+            # Intentionally bypass Python/JS validation: native admission must
+            # reject the same numerical boundary before generating any STEP.
+            canonical.write_text(contract.canonical_analytic_request(request), encoding="ascii")
+            native_report, step = args.output / f"{name}.must-not-exist.json", args.output / f"{name}.must-not-exist.step"
+            diagnostic = run([relocated, canonical, native_report, step], env=env,
+                             limit=15, expected_returncode=2)
+            if "blind cut leaves less than 0.000001 mm" not in diagnostic or native_report.exists() or step.exists():
+                raise ValueError("Raw native floor boundary was not explicitly rejected without artifacts")
+            report["negativeControls"].append({"case": name, "status": "PASS", "nativeExecuted": True,
+                                               "requestSha256": sha256(canonical), "returncode": 2})
+        # Non-ASCII user paths are an independent attempt, never an inferred
+        # consequence of compiling under MSVC. A blocked attempt remains visible.
+        unicode_root = args.output / "owner path-\u0394-\u96f6"
+        unicode_root.mkdir()
+        unicode_env = dict(env)
+        unicode_env.update({name: str(unicode_root) for name in ("TMPDIR", "TEMP", "TMP")})
+        name, request = analytic_cases(args.kernel_tree)[-1]
+        request["requestId"] = "windows.unicode-path.counterbore"
+        step = unicode_root / "bearing collar-\u0394.step"
+        try:
+            response = run([sys.executable, args.kernel_tree / "native/occt8_bridge.py",
+                            "--worker", relocated, "--step-output", step, "--timeout", "60"],
+                           env=unicode_env, stdin=json.dumps(request).encode(), limit=75)
+            checked = compare_analytic_geometry(json.loads(response), request, step, contract)
+            report["unicodePath"] = {"status": "PASS", "qualified": True, "artifact": checked}
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            report["unicodePath"] = {"status": "BLOCKED", "qualified": False, "failure": str(error),
+                                     "boundary": "non-ASCII native request/output paths are not qualified"}
+        if source_identities(args.kernel_tree) != report["sourceFiles"]:
+            raise ValueError("Native source changed during compilation or execution")
         report["nativeCppExecuted"] = True
+        report["protocolsExecuted"] = [fixture["protocol"], contract.SCHEMA]
         report["workerSha256"] = sha256(relocated)
         manifest = {"schema": "intuit3d.windows-native-runtime/v1", "sourceCommit": source_sha,
                     "occtCommit": COMMIT, "worker": "bin/"+worker.name,
                     "workerSha256": report["workerSha256"], "nativeCppExecuted": True,
+                    "sourceFiles": report["sourceFiles"], "workerBuildFiles": report["workerBuildFiles"],
+                    "protocolsExecuted": report["protocolsExecuted"], "unicodePathQualified": report["unicodePath"]["qualified"],
                     "independentCadInteroperability": False,
                     "files": {p.relative_to(runtime).as_posix(): sha256(p)
                               for p in sorted(runtime.rglob("*")) if p.is_file()}}
