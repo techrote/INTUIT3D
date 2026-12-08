@@ -2,7 +2,8 @@
 import type {UndoHistory} from '@intuit3d/model/transactions';
 import type {WorkflowRuntime} from '../index.mjs';
 import {createMechanicalBody,editMechanicalBody,appendMechanicalCut,editMechanicalCut,
-  inspectMechanicalBodies,type MechanicalShape} from '../mechanical-authoring.mjs';
+  inspectMechanicalBodies,inspectMechanicalProfileRepair,createMechanicalProfileCandidate,
+  repairMechanicalProfile,removeMechanicalProfileSource,type MechanicalShape} from '../mechanical-authoring.mjs';
 import {requestFromRuntimeAnalyticBody,createAnalyticBodyWorkflow} from '../analytic-body.mjs';
 import * as contract from '@intuit3d/kernel-contract/occt8-analytic-profile-v7';
 import {runPinnedOcct8AnalyticProfile} from '@intuit3d/kernel-contract/local-occt8-analytic-profile-provider';
@@ -47,3 +48,11 @@ async function selectedBodyExport(){
   }
 }
 void [volume,selectedBodyExport];
+const subject={bodyId:'body',consumerFeatureId:'extrude'};
+const review=inspectMechanicalProfileRepair(history,subject,{runtime});
+removeMechanicalProfileSource(history,{...common,...subject,sourceFence:review.sourceFence,
+  confirmedDependentFeatureIds:review.dependentFeatureIds},{runtime});
+createMechanicalProfileCandidate(history,{...common,...subject,sketchFeatureId:'replacement',shape},{runtime});
+const selected=review.candidates.find(c=>c.eligible);
+if(selected?.sketchSignature)repairMechanicalProfile(history,{...common,...subject,sourceFence:review.sourceFence,
+  replacementSketchFeatureId:selected.sketchFeatureId,expectedReplacementSignature:selected.sketchSignature},{runtime});
